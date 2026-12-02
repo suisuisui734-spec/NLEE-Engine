@@ -10,7 +10,6 @@ public final class NleeSafeDirectoryTree {
         boolean isDirectory(File path);
         boolean isSymlink(File path);
         boolean mkdir(File path);
-        String absolutePath(File path);
     }
 
     private NleeSafeDirectoryTree() {}
