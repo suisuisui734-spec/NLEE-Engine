@@ -99,16 +99,15 @@ public final class NleeRuntimeInstaller {
 
             // Keep the old active pointer intact until the new version directory
             // is fully extracted and atomically published.
-            if (!staging.renameTo(destination)) {
-                throw new IOException("Unable to publish staged runtime directory");
-            }
-            try {
-                Os.rename(pointerTemp.getAbsolutePath(), activePointer.getAbsolutePath());
-            } catch (Exception activationError) {
-                // The old active pointer remains intact if rename did not occur.
-                deleteTree(destination);
-                throw new IOException("Runtime activation failed; previous runtime retained", activationError);
-            }
+            NleeInstallTransaction.publishAndActivate(staging, destination,
+                    pointerTemp, activePointer, new NleeInstallTransaction.FileOperations() {
+                        @Override public void rename(File source, File target) throws IOException {
+                            Os.rename(source.getAbsolutePath(), target.getAbsolutePath());
+                        }
+                        @Override public void deleteTree(File target) {
+                            NleeRuntimeInstaller.deleteTree(target);
+                        }
+                    });
             return new Result(true, "Runtime installed and activated", destination);
         } catch (Exception error) {
             deleteTree(staging);
