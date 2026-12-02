@@ -64,7 +64,7 @@ public final class NleeRuntimeDependencyResolver {
             NleeElfDynamicInfo main = NleeElfDynamicInfo.inspect(binary);
 
             if (main.interpreter != null) {
-                File interpreter = resolveInterpreter(main.interpreter, approvedSystemLibraryRoots);
+                File interpreter = resolveInterpreter(root, main.interpreter, approvedSystemLibraryRoots);
                 if (interpreter == null) {
                     missing.add("interpreter:" + main.interpreter);
                     interpreterStatus = "missing-or-not-approved";
@@ -184,19 +184,21 @@ public final class NleeRuntimeDependencyResolver {
         return null;
     }
 
-    private static File resolveInterpreter(String interpreter, List<File> approvedRoots)
-            throws IOException {
+    private static File resolveInterpreter(File runtimeRoot, String interpreter,
+            List<File> approvedRoots) throws IOException {
         if (interpreter == null || !interpreter.startsWith("/") || interpreter.contains("..")
-                || interpreter.indexOf('\\') >= 0) return null;
-        if (approvedRoots == null) return null;
+                || interpreter.indexOf('\\\\') >= 0) return null;
         File requested = new File(interpreter);
+        if (!requested.exists() || !requested.isFile()
+                || !requested.getCanonicalFile().equals(requested.getAbsoluteFile())) return null;
+        String path = requested.getCanonicalPath();
+        String packagePath = runtimeRoot.getCanonicalPath();
+        if (path.startsWith(packagePath + File.separator)) return requested.getCanonicalFile();
+        if (approvedRoots == null) return null;
         for (File approved : approvedRoots) {
-            File root = approved.getCanonicalFile();
-            String rootPath = root.getPath();
-            String path = requested.getCanonicalPath();
-            if ((path.equals(rootPath) || path.startsWith(rootPath + File.separator))
-                    && requested.exists() && requested.isFile()
-                    && requested.getCanonicalFile().equals(requested.getAbsoluteFile())) {
+            if (approved == null || !approved.isDirectory()) continue;
+            String rootPath = approved.getCanonicalPath();
+            if (path.equals(rootPath) || path.startsWith(rootPath + File.separator)) {
                 return requested.getCanonicalFile();
             }
         }
