@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <set>
+#include <map>
 #include <string>
 
 namespace nlee {
@@ -54,7 +55,9 @@ RuntimeArchiveValidationResult validate_runtime_archive_entries(
   if (entries.size() > limits.max_entries)
     return {false, "Runtime archive contains too many entries"};
 
-  std::set<std::string> paths;
+  // Track explicit entries and their file/directory kinds. Individually safe
+  // names can still form an impossible tree, e.g. file "root" and "root/child".
+  std::map<std::string, bool> paths;  // true = directory, false = regular file
   std::uint64_t total = 0;
   for (const auto& entry : entries) {
     if (!safe_relative_path(entry.path, entry.is_directory,
@@ -69,8 +72,29 @@ RuntimeArchiveValidationResult validate_runtime_archive_entries(
     if (entry.uncompressed_size > limits.max_total_bytes - total)
       return {false, "Runtime archive exceeds the expanded size limit"};
     total += entry.uncompressed_size;
-    if (!paths.insert(collision_key(entry.path)).second)
+    const std::string key = collision_key(entry.path);
+    if (paths.find(key) != paths.end())
       return {false, "Duplicate or case-colliding archive path: " + entry.path};
+
+    // Every explicit ancestor must be a directory. Implicit parent
+    // directories are allowed, but an ancestor regular file is not.
+    std::size_t slash = key.find('/');
+    while (slash != std::string::npos) {
+      const std::string ancestor = key.substr(0, slash);
+      const auto found = paths.find(ancestor);
+      if (found != paths.end() && !found->second)
+        return {false, "Archive path descends from a regular file: " + entry.path};
+      slash = key.find('/', slash + 1);
+    }
+
+    // A regular file cannot replace a directory that already has children.
+    if (!entry.is_directory) {
+      const std::string prefix = key + "/";
+      auto child = paths.lower_bound(prefix);
+      if (child != paths.end() && child->first.compare(0, prefix.size(), prefix) == 0)
+        return {false, "Regular file conflicts with an existing directory tree: " + entry.path};
+    }
+    paths.emplace(key, entry.is_directory);
   }
   return {true, "Archive entry metadata accepted"};
 }
