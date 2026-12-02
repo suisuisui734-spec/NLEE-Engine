@@ -32,6 +32,7 @@
             <include>com/winlator/nlee/NleeElfDynamicInfo.java</include>
             <include>com/winlator/nlee/NleeRuntimeDependencyResolver.java</include>
             <include>com/winlator/nlee/NleeRuntimeLaunchResolver.java</include>
+            <include>com/winlator/nlee/NleeRuntimeExecutionPreflight.java</include>
           </includes>
           <testIncludes><testInclude>**/*Test.java</testInclude></testIncludes>
         </configuration>
