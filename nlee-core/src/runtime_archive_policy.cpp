@@ -11,8 +11,8 @@ namespace {
 bool safe_relative_path(const std::string& path, bool is_directory,
                         std::size_t max_path_bytes) {
   if (path.empty() || path.size() > max_path_bytes) return false;
-  if (path.front() == '/' || path.front() == '\\\\') return false;
-  if (path.find('\\\\') != std::string::npos ||
+  if (path.front() == '/' || path.front() == '\\') return false;
+  if (path.find('\\') != std::string::npos ||
       path.find(':') != std::string::npos ||
       path.find('\0') != std::string::npos) return false;
   if (path.find("//") != std::string::npos) return false;
