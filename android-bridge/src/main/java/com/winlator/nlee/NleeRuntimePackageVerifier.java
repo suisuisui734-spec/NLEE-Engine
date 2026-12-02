@@ -109,8 +109,8 @@ public final class NleeRuntimePackageVerifier {
         if (path == null || path.isEmpty() || path.length() > MAX_PATH_BYTES) {
             throw new IOException("empty or excessively long path");
         }
-        if (path.startsWith("/") || path.indexOf('\\\\') >= 0
-                || path.indexOf(':') >= 0 || path.indexOf('\\0') >= 0
+        if (path.startsWith("/") || path.indexOf('\\') >= 0
+                || path.indexOf(':') >= 0 || path.indexOf('\0') >= 0
                 || path.contains("//")) {
             throw new IOException("absolute or malformed path: " + path);
         }
