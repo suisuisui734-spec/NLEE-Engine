@@ -46,6 +46,39 @@ int main() {
       {"huge.bin", 17ULL * 1024ULL * 1024ULL * 1024ULL, false, false, false}}).valid,
       "oversized file rejected");
 
+  expect(!validate_runtime_archive_entries({
+      {"root", 1, false, false, false},
+      {"root/child.bin", 1, false, false, false}}).valid,
+      "child below regular file rejected");
+  expect(!validate_runtime_archive_entries({
+      {"root/child.bin", 1, false, false, false},
+      {"root", 1, false, false, false}}).valid,
+      "regular file replacing an existing directory tree rejected");
+  expect(!validate_runtime_archive_entries({
+      {"Root/child.bin", 1, false, false, false},
+      {"root", 1, false, false, false}}).valid,
+      "case-insensitive parent-file collision rejected");
+  expect(!validate_runtime_archive_entries({
+      {"folder/", 0, true, false, false},
+      {"folder", 1, false, false, false}}).valid,
+      "directory and regular-file collision rejected");
+  expect(!validate_runtime_archive_entries({
+      {"bad\\x01name", 1, false, false, false}}).valid,
+      "control character in path rejected");
+
+  RuntimeArchiveLimits aggregate;
+  aggregate.max_total_bytes = 10;
+  expect(!validate_runtime_archive_entries({
+      {"a.bin", 6, false, false, false},
+      {"b.bin", 5, false, false, false}}, aggregate).valid,
+      "aggregate expanded size limit enforced");
+
+  RuntimeArchiveLimits invalid_limits;
+  invalid_limits.max_path_bytes = 0;
+  expect(!validate_runtime_archive_entries({
+      {"a.bin", 1, false, false, false}}, invalid_limits).valid,
+      "zero safety limit rejected");
+
   RuntimeArchiveLimits small;
   small.max_entries = 1;
   expect(!validate_runtime_archive_entries({
