@@ -1,19 +1,14 @@
 # NLEE architecture
 
-## Execution chain
-Android UI / Winlator launcher -> JNI bridge -> NLEE portable core -> existing Winlator launch path -> Box64 -> Wine -> Windows game.
+Winlator remains the application and runtime host. Box64 translates x86_64 guest code to ARM64; Wine provides Windows compatibility. NLEE is a small policy adapter and does not replace either component.
 
-NLEE is a policy and measurement layer, not a replacement for Wine or Box64.
+## Current scope
 
-## CPU-first strategy
-1. Identify the exact Box64 revision and supported options.
-2. Define conservative per-game profiles.
-3. Pass validated settings at process launch through Winlator's existing mechanism.
-4. Measure CPU time, frame pacing, memory, stability, and thermal behavior.
-5. Promote a setting only when repeated A/B tests support it.
+1. Validate an execution profile.
+2. Reject Box64 versions that have not been audited.
+3. Validate the Box64 options before returning them through JNI.
+4. Preserve Winlator's original settings when NLEE is unavailable.
 
-## Android constraints
-On ordinary unrooted Android, CPU frequency and arbitrary thread affinity are not generally under application control. Thermal state can be observed through supported APIs. Avoid aggressive RAM-cleaning claims or privileged scheduler assumptions.
+## Performance gate
 
-## Integration gate
-Do not connect this scaffold to an APK until the target official Winlator source revision and native build configuration have been inspected. Keep Wine runtime packaging and Box64 binaries owned by the Winlator build to avoid duplicate payloads.
+The current policy adapter is not evidence of a performance improvement. Do not enable aggressive options or claim faster execution until each option is verified against the exact Box64 source revision and repeatable A/B benchmarks are collected on the target Android device.
