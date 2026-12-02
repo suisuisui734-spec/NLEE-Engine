@@ -321,27 +321,15 @@ public final class NleeRuntimeInstaller {
     }
 
     private static void ensureSafeDirectories(File root, File target) throws IOException {
-        String rootPath = root.getCanonicalPath();
-        String targetPath = target.getCanonicalPath();
-        if (!targetPath.equals(rootPath) && !targetPath.startsWith(rootPath + File.separator)) {
-            throw new IOException("Directory path escapes staging root");
-        }
-        String relative = targetPath.equals(rootPath) ? "" : targetPath.substring(rootPath.length() + 1);
-        File current = root;
-        if (isSymlinkNoFollow(current) || !current.isDirectory()) {
-            throw new IOException("Staging root is not a safe directory");
-        }
-        if (relative.isEmpty()) return;
-        for (String segment : relative.split(java.util.regex.Pattern.quote(File.separator))) {
-            current = new File(current, segment);
-            if (current.exists()) {
-                if (isSymlinkNoFollow(current) || !current.isDirectory()) {
-                    throw new IOException("Unsafe parent directory in staging tree");
-                }
-            } else if (!current.mkdir()) {
-                throw new IOException("Unable to create safe staging directory");
+        NleeSafeDirectoryTree.ensure(root, target, new NleeSafeDirectoryTree.FileOperations() {
+            @Override public boolean exists(File path) { return path.exists(); }
+            @Override public boolean isDirectory(File path) { return path.isDirectory(); }
+            @Override public boolean isSymlink(File path) { return isSymlinkNoFollow(path); }
+            @Override public boolean mkdir(File path) { return path.mkdir(); }
+            @Override public String canonicalPath(File path) throws IOException {
+                return path.getCanonicalPath();
             }
-        }
+        });
     }
 
     private static void checkAvailableSpace(File directory, long nextFileBytes) throws IOException {
