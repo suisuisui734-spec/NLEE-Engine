@@ -20,7 +20,14 @@ std::vector<RuntimeInventoryRecord> evaluate_runtime_inventory(
     const std::string& target_abi) {
   std::set<std::string> installed_ids;
   for (const auto& item : items) {
-    if (item.installed) installed_ids.insert(item.package.component_id);
+    if (!item.installed) continue;
+    const auto metadata = validate_runtime_package(item.package);
+    if (!metadata.valid) continue;
+    if (target_abi != "arm64-v8a" ||
+        (item.package.abi != "any" && item.package.abi != target_abi)) {
+      continue;
+    }
+    installed_ids.insert(item.package.component_id);
   }
 
   std::vector<RuntimeInventoryRecord> records;
