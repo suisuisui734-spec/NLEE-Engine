@@ -30,18 +30,20 @@ public final class NleeBox64RuntimeLayout {
     private NleeBox64RuntimeLayout() {}
 
     public static Result inspect(File versionDirectory) {
-        if (versionDirectory == null || !versionDirectory.isDirectory()
-                || isSymlink(versionDirectory)) {
+        if (versionDirectory == null || !versionDirectory.isDirectory()) {
             return invalid("Runtime version directory is missing or unsafe");
         }
         try {
             String root = versionDirectory.getCanonicalPath();
+            if (!sameCanonicalAndAbsolute(versionDirectory)) {
+                return invalid("Runtime version directory is a symbolic link");
+            }
             File usr = new File(versionDirectory, "usr");
             File local = new File(usr, "local");
             File bin = new File(local, "bin");
             File executable = new File(bin, "box64");
-            if (isSymlink(usr) || isSymlink(local) || isSymlink(bin)
-                    || isSymlink(executable)) {
+            if (!sameCanonicalAndAbsolute(usr) || !sameCanonicalAndAbsolute(local)
+                    || !sameCanonicalAndAbsolute(bin) || !sameCanonicalAndAbsolute(executable)) {
                 return invalid("Box64 package contains a symbolic-link path");
             }
             String candidate = executable.getCanonicalPath();
@@ -82,13 +84,8 @@ public final class NleeBox64RuntimeLayout {
         return (bytes[offset] & 0xff) | ((bytes[offset + 1] & 0xff) << 8);
     }
 
-    private static boolean isSymlink(File file) {
-        try {
-            return android.system.OsConstants.S_ISLNK(
-                    android.system.Os.lstat(file.getAbsolutePath()).st_mode);
-        } catch (android.system.ErrnoException error) {
-            return false;
-        }
+    private static boolean sameCanonicalAndAbsolute(File file) throws IOException {
+        return file.getCanonicalFile().equals(file.getAbsoluteFile());
     }
 
     private static Result invalid(String reason) {
