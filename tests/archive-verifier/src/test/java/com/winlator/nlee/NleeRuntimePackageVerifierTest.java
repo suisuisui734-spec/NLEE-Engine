@@ -43,10 +43,10 @@ public class NleeRuntimePackageVerifierTest {
     }
 
     @Test public void rejectsSymbolicLink() throws Exception {
-        NleeRuntimePackageVerifier.Result result = verify(
-            archive(entry("runtime/link", TarArchiveEntry.LF_SYMLINK, "")), nullDigestFromLastArchive());
+        File archive = archive(entry("runtime/link", TarArchiveEntry.LF_SYMLINK, ""));
+        NleeRuntimePackageVerifier.Result result = verify(archive, sha256(archive));
         assertFalse(result.valid);
-        assertTrue(result.reason.contains("SHA-256"));
+        assertTrue(result.reason.contains("links"));
     }
 
     @Test public void rejectsHardLink() throws Exception {
@@ -87,8 +87,7 @@ public class NleeRuntimePackageVerifierTest {
              TarArchiveOutputStream tar = new TarArchiveOutputStream(zstd)) {
             tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX);
             for (Entry item : entries) {
-                TarArchiveEntry entry = new TarArchiveEntry(item.name);
-                entry.setLinkFlag(item.type);
+                TarArchiveEntry entry = new TarArchiveEntry(item.name, item.type);
                 entry.setSize(item.type == TarArchiveEntry.LF_NORMAL ? item.data.length : 0);
                 if (item.type == TarArchiveEntry.LF_SYMLINK || item.type == TarArchiveEntry.LF_LINK) {
                     entry.setLinkName("runtime/target");
@@ -122,8 +121,6 @@ public class NleeRuntimePackageVerifierTest {
         for (int i = 0; i < count; i++) result.append(c);
         return result.toString();
     }
-
-    private String nullDigestFromLastArchive() { return repeat('0', 64); }
 
     private static final class Entry {
         final String name; final byte type; final byte[] data;
