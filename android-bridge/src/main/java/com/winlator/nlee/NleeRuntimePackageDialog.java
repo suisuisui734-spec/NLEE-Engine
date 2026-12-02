@@ -162,7 +162,7 @@ public final class NleeRuntimePackageDialog extends DialogFragment {
         StringBuilder mountInfo = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(new FileReader("/proc/self/mountinfo"))) {
             String line;
-            while ((line = reader.readLine()) != null) mountInfo.append(line).append('\\n');
+            while ((line = reader.readLine()) != null) mountInfo.append(line).append('\n');
         } catch (Exception error) {
             statusView.setText("UNKNOWN: Android mount information is unavailable.");
             return;
@@ -171,10 +171,10 @@ public final class NleeRuntimePackageDialog extends DialogFragment {
                 NleeRuntimeExecutionPreflight.inspect(requireContext().getFilesDir(),
                         versionRoot, layout.executable, mountInfo.toString());
         statusView.setText("Execution prerequisite: " + result.status +
-                "\\n" + result.reason +
-                "\\nMount: " + (result.mountPoint.isEmpty() ? "unknown" : result.mountPoint) +
-                "\\nELF interpreter: " + (result.interpreter.isEmpty() ? "unknown" : result.interpreter) +
-                "\\nNo runtime was executed or connected to a container. SELinux and real launch remain unverified.");
+                "\n" + result.reason +
+                "\nMount: " + (result.mountPoint.isEmpty() ? "unknown" : result.mountPoint) +
+                "\nELF interpreter: " + (result.interpreter.isEmpty() ? "unknown" : result.interpreter) +
+                "\nNo runtime was executed or connected to a container. SELinux and real launch remain unverified.");
     }
 
     private void activateSelectedVersion() {
