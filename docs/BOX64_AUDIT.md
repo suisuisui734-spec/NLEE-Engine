@@ -1,4 +1,5 @@
 # Box64 compatibility audit — official Winlator
+
 Audit target:
 - Repository: brunodev85/winlator
 - App submodule: brunodev85/winlator-app
@@ -23,3 +24,12 @@ against the narrower schema of this pinned Winlator app.
 Rules: Box64 owns DynaRec and DynaCache. Generate settings before process launch.
 Never force a key absent from the pinned schema. Keep Conservative as default
 until per-game A/B tests justify another policy. Re-audit on app submodule change.
+
+## Runtime version gate (NLEE 0.2.1)
+The portable controller exposes `validate_box64_runtime_version()`. It accepts
+exactly Box64 0.4.4 and rejects an unknown, older, or newer version. The Android
+integration must call this check before applying generated options. On mismatch,
+it must leave the existing Winlator preset/environment untouched.
+
+This is a library-level safeguard only. Runtime detection and fallback are not
+active in Winlator until the Android launch bridge calls the gate.

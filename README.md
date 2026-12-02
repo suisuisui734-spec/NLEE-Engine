@@ -3,8 +3,7 @@
 intended to improve Windows-game execution on Android through measured launch
 configuration, profiling, and validation.
 
-> Status: Core foundation + Box64 controller prototype (0.2). No patched Box64,
-> Wine runtime, or complete Winlator APK is included yet.
+> Status: Core foundation + Box64 controller with strict runtime-version gate (0.2.1). No patched Box64, Wine runtime, or complete Winlator APK is included yet.
 
 ## Principles
 - Keep official Winlator, Wine, and Box64 as the compatibility foundation.
@@ -18,8 +17,8 @@ configuration, profiling, and validation.
 - Bundled Box64 payload: box64-0.4.4.tzst.
 - Controller accepts only the 11 DynaRec options exposed by that app's
   box64/env_vars.json.
-- Profiles mirror Winlator's built-in Conservative, Intermediate, and
-  Performance presets. See docs/BOX64_AUDIT.md.
+- Runtime version gate accepts exactly 0.4.4; mismatches must preserve the
+  host Winlator preset path. See docs/BOX64_AUDIT.md.
 
 ## Layout
 - nlee-core/: portable C++17 policy, validation, and Box64 controller.
@@ -38,6 +37,6 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
-The controller currently generates and validates a configuration string only.
-It is not connected to Winlator's Android process-launch path, and no FPS
-improvement is claimed.
+The controller generates and validates a configuration string and exposes a
+strict Box64 0.4.4 runtime-version gate. It is not connected to Winlator's
+Android process-launch path, and no FPS improvement is claimed.

@@ -28,6 +28,18 @@ const std::map<std::string, AllowedValues>& supported_options() {
 
 const char* target_box64_version() { return "0.4.4"; }
 
+Box64ValidationResult validate_box64_runtime_version(
+    const std::string& detected_version) {
+  if (detected_version.empty()) {
+    return {false, "Box64 runtime version is unknown"};
+  }
+  if (detected_version != target_box64_version()) {
+    return {false, "Unsupported Box64 runtime version: " + detected_version +
+                       " (expected " + target_box64_version() + ")"};
+  }
+  return {true, "Box64 runtime version accepted"};
+}
+
 const char* target_winlator_app_commit() {
   return "a030f552f452158a2db64fdb32b490fa19c0b48d";
 }

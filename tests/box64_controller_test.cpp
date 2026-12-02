@@ -11,6 +11,10 @@ void expect(bool ok, const char* message) {
 int main() {
   using namespace nlee;
   expect(std::string(target_box64_version()) == "0.4.4","Box64 version pinned");
+  expect(validate_box64_runtime_version("0.4.4").valid,"matching runtime accepted");
+  expect(!validate_box64_runtime_version("0.4.3").valid,"older runtime rejected");
+  expect(!validate_box64_runtime_version("0.4.5").valid,"newer runtime rejected");
+  expect(!validate_box64_runtime_version("").valid,"unknown runtime rejected");
   expect(std::string(target_winlator_app_commit()).size() == 40,"Winlator commit recorded");
   for (const auto policy : {CpuPolicy::Conservative,CpuPolicy::Balanced,CpuPolicy::Performance}) {
     ExecutionProfile profile; profile.cpu_policy = policy;
