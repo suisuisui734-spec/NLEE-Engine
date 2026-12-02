@@ -44,13 +44,13 @@ public class NleeRuntimeDependencyResolverTest {
             put32(load,0,1); put64(load,8,0); put64(load,16,0); put64(load,32,1024);
             out.seek(64); out.write(load);
             byte[] dyn=new byte[56];
-            put32(dyn,0,2); put64(dyn,8,256); put64(dyn,16,256); put64(dyn,32,64);
+            put32(dyn,0,2); put64(dyn,8,256); put64(dyn,16,256); put64(dyn,32,runpath == null ? 64 : 80);
             out.seek(120); out.write(dyn);
             out.seek(256);
             writeDynamic(out,1,1);
             writeDynamic(out,5,512);
             writeDynamic(out,10,256);
-            if (runpath != null) writeDynamic(out,29,1+needed.length()+1);
+            if (runpath != null) writeDynamic(out,29,needed.length()+1);
             writeDynamic(out,0,0);
             byte[] strings=(needed+"\0"+(runpath == null ? "" : runpath)+"\0").getBytes("US-ASCII");
             out.seek(512); out.write(strings);
