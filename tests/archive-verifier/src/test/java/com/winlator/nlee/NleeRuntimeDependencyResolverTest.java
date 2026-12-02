@@ -30,6 +30,33 @@ public class NleeRuntimeDependencyResolverTest {
         return file;
     }
 
+    private File dynamicBox64WithInterpreter(File file, String interpreter) throws Exception {
+        File parent=file.getParentFile();
+        if (!parent.isDirectory()) assertTrue(parent.mkdirs());
+        try (RandomAccessFile out = new RandomAccessFile(file, "rw")) {
+            out.setLength(1024);
+            byte[] h=new byte[64];
+            h[0]=0x7f; h[1]='E'; h[2]='L'; h[3]='F'; h[4]=2; h[5]=1;
+            put16(h,16,3); put16(h,18,183); put64(h,32,64);
+            put16(h,52,64); put16(h,54,56); put16(h,56,3);
+            out.seek(0); out.write(h);
+            byte[] load=new byte[56];
+            put32(load,0,1); put64(load,8,0); put64(load,16,0); put64(load,32,1024);
+            out.seek(64); out.write(load);
+            byte[] dyn=new byte[56];
+            put32(dyn,0,2); put64(dyn,8,256); put64(dyn,16,256); put64(dyn,32,16);
+            out.seek(120); out.write(dyn);
+            byte[] interp=new byte[56];
+            put32(interp,0,3); put64(interp,8,400); put64(interp,32,interpreter.length()+1);
+            out.seek(176); out.write(interp);
+            out.seek(256); writeDynamic(out,0,0);
+            out.seek(400); out.write(interpreter.getBytes("US-ASCII")); out.write(0);
+        }
+        assertTrue(file.setReadable(true,false));
+        assertTrue(file.setExecutable(true,false));
+        return file;
+    }
+
     private File dynamicBox64(File file, String needed, String runpath) throws Exception {
         File parent=file.getParentFile();
         if (!parent.isDirectory()) assertTrue(parent.mkdirs());
