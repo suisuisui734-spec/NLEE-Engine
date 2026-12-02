@@ -1,0 +1,326 @@
+package com.winlator.nlee;
+
+import android.content.Context;
+import android.os.StatFs;
+import android.system.Os;
+
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
+import org.apache.commons.compress.compressors.zstandard.ZstdCompressorInputStream;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Staged installer for optional TAR.ZST runtimes.
+ *
+ * The archive is copied into app-private storage, hashed and verified there,
+ * then extracted into a fresh staging directory. The previous active runtime
+ * is not touched until the staged directory is complete. Activation is an
+ * atomic rename of a small pointer file on the same filesystem.
+ */
+public final class NleeRuntimeInstaller {
+    private static final int BUFFER_SIZE = 64 * 1024;
+    private static final long MAX_ENTRIES = 200000;
+    private static final long MAX_ENTRY_BYTES = 16L * 1024L * 1024L * 1024L;
+    private static final long MAX_TOTAL_BYTES = 64L * 1024L * 1024L * 1024L;
+    private static final long STORAGE_RESERVE_BYTES = 64L * 1024L * 1024L;
+
+    public static final class Result {
+        public final boolean installed;
+        public final String message;
+        public final File runtimeDirectory;
+
+        private Result(boolean installed, String message, File runtimeDirectory) {
+            this.installed = installed;
+            this.message = message;
+            this.runtimeDirectory = runtimeDirectory;
+        }
+    }
+
+    private NleeRuntimeInstaller() {}
+
+    /**
+     * Installs a manually selected package. componentId/version/abi/dependencies
+     * must come from trusted package metadata; archive contents are untrusted.
+     * No container files or active Winlator rootfs paths are modified.
+     */
+    public static Result installTarZst(Context context, File selectedArchive,
+            String expectedSha256, String componentId, String version, String abi,
+            String targetAbi, List<String> dependencies) {
+        if (context == null || !validToken(componentId) || !validToken(version)) {
+            return fail("Invalid runtime identity");
+        }
+        if (!("arm64-v8a".equals(abi) || "any".equals(abi))
+                || !"arm64-v8a".equals(targetAbi) || !("any".equals(abi) || abi.equals(targetAbi))) {
+            return fail("Runtime ABI is incompatible with this ARM64 device");
+        }
+        if (!validComponent(componentId)) return fail("Unsupported runtime component");
+        if (dependencies == null) return fail("Runtime dependency metadata is missing");
+
+        File store = new File(context.getFilesDir(), "nlee-runtimes");
+        File componentDir = new File(store, componentId);
+        File snapshot = new File(store, ".package-" + UUID.randomUUID() + ".tar.zst");
+        File staging = new File(componentDir, ".staging-" + UUID.randomUUID());
+        File destination = new File(componentDir, version);
+        File activePointer = new File(componentDir, "active");
+        File pointerTemp = new File(componentDir, ".active-" + UUID.randomUUID());
+
+        try {
+            ensureDirectory(store);
+            ensureDirectory(componentDir);
+            validateDependencies(store, dependencies, componentId);
+            if (destination.exists()) return fail("This runtime version is already installed");
+
+            copyAndHash(selectedArchive, snapshot, expectedSha256);
+            NleeRuntimePackageVerifier.Result verification =
+                    NleeRuntimePackageVerifier.verifyTarZst(snapshot, expectedSha256);
+            if (!verification.valid) return fail(verification.reason);
+
+            ensureDirectory(staging);
+            extractVerified(snapshot, staging);
+            writeSynced(pointerTemp, version + "\n");
+
+            // Keep the old active pointer intact until the new version directory
+            // is fully extracted and atomically published.
+            if (!staging.renameTo(destination)) {
+                throw new IOException("Unable to publish staged runtime directory");
+            }
+            try {
+                Os.rename(pointerTemp.getAbsolutePath(), activePointer.getAbsolutePath());
+            } catch (Exception activationError) {
+                // The old active pointer remains intact if rename did not occur.
+                deleteTree(destination);
+                throw new IOException("Runtime activation failed; previous runtime retained", activationError);
+            }
+            return new Result(true, "Runtime installed and activated", destination);
+        } catch (Exception error) {
+            deleteTree(staging);
+            deleteTree(pointerTemp);
+            return fail(error.getMessage() == null ? "Runtime installation failed" : error.getMessage());
+        } finally {
+            deleteTree(snapshot);
+        }
+    }
+
+    private static void validateDependencies(File store, List<String> dependencies,
+            String componentId) throws IOException {
+        Set<String> seen = new HashSet<>();
+        for (String dependency : dependencies) {
+            if (!validComponent(dependency) || dependency.equals(componentId)
+                    || !seen.add(dependency)) {
+                throw new IOException("Invalid runtime dependency metadata");
+            }
+            File active = new File(new File(store, dependency), "active");
+            if (!active.isFile()) throw new IOException("Missing dependency: " + dependency);
+            String selected = readSmallText(active).trim();
+            if (!validToken(selected)
+                    || !new File(new File(store, dependency), selected).isDirectory()) {
+                throw new IOException("Dependency is not installed: " + dependency);
+            }
+        }
+    }
+
+    private static void copyAndHash(File source, File snapshot, String expected)
+            throws Exception {
+        if (source == null || !source.isFile() || !source.canRead()
+                || expected == null || !expected.matches("(?i)[0-9a-f]{64}")) {
+            throw new IOException("Select a readable package and provide its SHA-256");
+        }
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        byte[] buffer = new byte[BUFFER_SIZE];
+        try (InputStream in = new BufferedInputStream(new FileInputStream(source), BUFFER_SIZE);
+             FileOutputStream raw = new FileOutputStream(snapshot);
+             BufferedOutputStream out = new BufferedOutputStream(raw, BUFFER_SIZE)) {
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                digest.update(buffer, 0, count);
+                out.write(buffer, 0, count);
+            }
+            out.flush();
+            raw.getFD().sync();
+        }
+        if (!hex(digest.digest()).equalsIgnoreCase(expected)) {
+            throw new IOException("Package SHA-256 mismatch");
+        }
+    }
+
+    private static void extractVerified(File archive, File staging) throws Exception {
+        String root = staging.getCanonicalPath() + File.separator;
+        Set<String> paths = new HashSet<>();
+        long entries = 0;
+        long total = 0;
+        try (InputStream file = new BufferedInputStream(new FileInputStream(archive), BUFFER_SIZE);
+             InputStream zstd = new ZstdCompressorInputStream(file);
+             TarArchiveInputStream tar = new TarArchiveInputStream(zstd)) {
+            TarArchiveEntry entry;
+            byte[] buffer = new byte[BUFFER_SIZE];
+            while ((entry = tar.getNextTarEntry()) != null) {
+                if (++entries > MAX_ENTRIES || !tar.canReadEntryData(entry)
+                        || entry.isSymbolicLink() || entry.isLink()
+                        || (!entry.isDirectory() && !entry.isFile())) {
+                    throw new IOException("Unsupported or unsafe TAR entry");
+                }
+                String name = entry.getName();
+                validateEntryPath(name, entry.isDirectory());
+                String key = name.toLowerCase(Locale.ROOT);
+                if (key.endsWith("/")) key = key.substring(0, key.length() - 1);
+                if (!paths.add(key)) throw new IOException("Duplicate archive path: " + name);
+
+                long size = entry.getSize();
+                if (size < 0 || size > MAX_ENTRY_BYTES || size > MAX_TOTAL_BYTES - total
+                        || (entry.isDirectory() && size != 0)) {
+                    throw new IOException("Archive size limit or entry size violation");
+                }
+                total += size;
+                checkAvailableSpace(staging, size);
+
+                File output = new File(staging, name);
+                String canonical = output.getCanonicalPath();
+                if (!canonical.startsWith(root)) throw new IOException("Archive path escapes staging directory");
+                if (entry.isDirectory()) {
+                    ensureDirectory(output);
+                    continue;
+                }
+
+                File parent = output.getParentFile();
+                ensureDirectory(parent);
+                ensureNoSymlinkParents(staging, parent);
+                try (FileOutputStream raw = new FileOutputStream(output);
+                     BufferedOutputStream out = new BufferedOutputStream(raw, BUFFER_SIZE)) {
+                    long remaining = size;
+                    while (remaining > 0) {
+                        int count = tar.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+                        if (count < 0) throw new IOException("Truncated TAR entry: " + name);
+                        out.write(buffer, 0, count);
+                        remaining -= count;
+                    }
+                    out.flush();
+                    raw.getFD().sync();
+                }
+                int mode = entry.getMode() & 0777; // discard setuid/setgid/sticky bits
+                output.setReadable((mode & 0444) != 0, false);
+                output.setWritable((mode & 0222) != 0, true);
+                output.setExecutable((mode & 0111) != 0, false);
+            }
+        }
+        if (entries == 0) throw new IOException("Runtime archive is empty");
+    }
+
+    private static void validateEntryPath(String path, boolean directory) throws IOException {
+        if (path == null || path.isEmpty()
+                || path.getBytes(StandardCharsets.UTF_8).length > 4096
+                || path.startsWith("/") || path.indexOf('\\') >= 0
+                || path.indexOf(':') >= 0 || path.indexOf('\0') >= 0
+                || path.contains("//") || directory != path.endsWith("/")) {
+            throw new IOException("Invalid archive path");
+        }
+        String[] parts = path.split("/", -1);
+        int count = directory ? parts.length - 1 : parts.length;
+        for (int i = 0; i < count; i++) {
+            String part = parts[i];
+            if (part.isEmpty() || ".".equals(part) || "..".equals(part)) {
+                throw new IOException("Archive path traversal rejected");
+            }
+            for (int j = 0; j < part.length(); j++) {
+                char c = part.charAt(j);
+                if (c < 0x20 || c == 0x7f) throw new IOException("Control character in archive path");
+            }
+        }
+    }
+
+    private static void ensureNoSymlinkParents(File root, File parent) throws IOException {
+        File current = parent;
+        while (current != null && !current.equals(root)) {
+            if (android.system.OsConstants.S_ISLNK(android.system.Os.lstat(current.getAbsolutePath()).st_mode)) {
+                throw new IOException("Symlink in staging path");
+            }
+            current = current.getParentFile();
+        }
+    }
+
+    private static void checkAvailableSpace(File directory, long nextFileBytes) throws IOException {
+        StatFs stat = new StatFs(directory.getAbsolutePath());
+        long available = stat.getAvailableBytes();
+        if (nextFileBytes > available || available - nextFileBytes < STORAGE_RESERVE_BYTES) {
+            throw new IOException("Insufficient free storage for runtime package");
+        }
+    }
+
+    private static void ensureDirectory(File directory) throws IOException {
+        if (directory == null) throw new IOException("Invalid destination directory");
+        if (directory.exists()) {
+            if (!directory.isDirectory() || android.system.OsConstants.S_ISLNK(
+                    Os.lstat(directory.getAbsolutePath()).st_mode)) {
+                throw new IOException("Destination is not a safe directory");
+            }
+            return;
+        }
+        if (!directory.mkdirs() && !directory.isDirectory()) {
+            throw new IOException("Unable to create staging directory");
+        }
+    }
+
+    private static void writeSynced(File file, String value) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(value.getBytes(StandardCharsets.UTF_8));
+            out.getFD().sync();
+        }
+    }
+
+    private static String readSmallText(File file) throws IOException {
+        if (file.length() > 128) throw new IOException("Invalid runtime activation record");
+        byte[] bytes = new byte[(int) file.length()];
+        try (FileInputStream in = new FileInputStream(file)) {
+            int offset = 0;
+            while (offset < bytes.length) {
+                int count = in.read(bytes, offset, bytes.length - offset);
+                if (count < 0) throw new IOException("Truncated runtime activation record");
+                offset += count;
+            }
+        }
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    private static boolean validToken(String value) {
+        return value != null && value.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
+    }
+
+    private static boolean validComponent(String value) {
+        return "box64".equals(value) || "wine".equals(value) || "glibc".equals(value)
+                || "dxvk".equals(value) || "vkd3d".equals(value)
+                || "graphics-driver".equals(value);
+    }
+
+    private static String hex(byte[] bytes) {
+        StringBuilder result = new StringBuilder(bytes.length * 2);
+        for (byte value : bytes) result.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+        return result.toString();
+    }
+
+    private static Result fail(String message) {
+        return new Result(false, message, null);
+    }
+
+    private static void deleteTree(File file) {
+        if (file == null || !file.exists()) return;
+        if (file.isDirectory() && !android.system.OsConstants.S_ISLNK(
+                Os.lstat(file.getAbsolutePath()).st_mode)) {
+            File[] children = file.listFiles();
+            if (children != null) for (File child : children) deleteTree(child);
+        }
+        file.delete();
+    }
+}
