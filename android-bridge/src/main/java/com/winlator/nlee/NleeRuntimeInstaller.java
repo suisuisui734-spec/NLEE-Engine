@@ -68,6 +68,9 @@ public final class NleeRuntimeInstaller {
             return fail("Runtime ABI is incompatible with this ARM64 device");
         }
         if (!validComponent(componentId)) return fail("Unsupported runtime component");
+        if ("box64".equals(componentId) && !"0.4.4".equals(version)) {
+            return fail("NLEE currently accepts only the audited Box64 0.4.4 runtime");
+        }
         if (dependencies == null) return fail("Runtime dependency metadata is missing");
 
         File store = new File(context.getFilesDir(), "nlee-runtimes");
@@ -191,13 +194,12 @@ public final class NleeRuntimeInstaller {
                 String canonical = output.getCanonicalPath();
                 if (!canonical.startsWith(root)) throw new IOException("Archive path escapes staging directory");
                 if (entry.isDirectory()) {
-                    ensureDirectory(output);
+                    ensureSafeDirectories(staging, output);
                     continue;
                 }
 
                 File parent = output.getParentFile();
-                ensureDirectory(parent);
-                ensureNoSymlinkParents(staging, parent);
+                ensureSafeDirectories(staging, parent);
                 try (FileOutputStream raw = new FileOutputStream(output);
                      BufferedOutputStream out = new BufferedOutputStream(raw, BUFFER_SIZE)) {
                     long remaining = size;
@@ -241,13 +243,27 @@ public final class NleeRuntimeInstaller {
         }
     }
 
-    private static void ensureNoSymlinkParents(File root, File parent) throws IOException {
-        File current = parent;
-        while (current != null && !current.equals(root)) {
-            if (isSymlinkNoFollow(current)) {
-                throw new IOException("Symlink in staging path");
+    private static void ensureSafeDirectories(File root, File target) throws IOException {
+        String rootPath = root.getCanonicalPath();
+        String targetPath = target.getCanonicalPath();
+        if (!targetPath.equals(rootPath) && !targetPath.startsWith(rootPath + File.separator)) {
+            throw new IOException("Directory path escapes staging root");
+        }
+        String relative = targetPath.equals(rootPath) ? "" : targetPath.substring(rootPath.length() + 1);
+        File current = root;
+        if (isSymlinkNoFollow(current) || !current.isDirectory()) {
+            throw new IOException("Staging root is not a safe directory");
+        }
+        if (relative.isEmpty()) return;
+        for (String segment : relative.split(java.util.regex.Pattern.quote(File.separator))) {
+            current = new File(current, segment);
+            if (current.exists()) {
+                if (isSymlinkNoFollow(current) || !current.isDirectory()) {
+                    throw new IOException("Unsafe parent directory in staging tree");
+                }
+            } else if (!current.mkdir()) {
+                throw new IOException("Unable to create safe staging directory");
             }
-            current = current.getParentFile();
         }
     }
 
