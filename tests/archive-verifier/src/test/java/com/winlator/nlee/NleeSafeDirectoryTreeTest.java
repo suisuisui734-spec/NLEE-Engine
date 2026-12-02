@@ -7,7 +7,7 @@ import java.nio.file.Files;
 import static org.junit.Assert.*;
 
 public class NleeSafeDirectoryTreeTest {
-    private static final class Ops implements NleeSafeDirectoryTree.FileOperations {
+    private static class Ops implements NleeSafeDirectoryTree.FileOperations {
         File symlinkMarker;
         @Override public boolean exists(File path) { return path.exists() || path.equals(symlinkMarker); }
         @Override public boolean isDirectory(File path) { return path.isDirectory(); }
