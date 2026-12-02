@@ -114,7 +114,7 @@ public final class NleeRuntimeDiscovery {
                 || new File(prefix, "syswow64/dxgi.dll").isFile();
         boolean selected = "dxvk".equalsIgnoreCase(container.getDXWrapper());
         records.add(new Record("dxvk", "unknown",
-                selected && present ? "selected" : (present ? "installed" : "unknown"),
+                selected ? (present ? "selected" : "missing") : (present ? "installed" : "unknown"),
                 "container-prefix",
                 present ? (selected ? "DXVK DLL detected and selected"
                         : "DXVK-related DLL detected; container does not select DXVK")
