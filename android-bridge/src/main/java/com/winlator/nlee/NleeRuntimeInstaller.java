@@ -118,6 +118,66 @@ public final class NleeRuntimeInstaller {
         }
     }
 
+    /** Returns the active installed version, or an empty string when none is active. */
+    public static String getActiveVersion(Context context, String componentId) {
+        if (context == null || !validComponent(componentId)) return "";
+        File componentDir = new File(new File(context.getFilesDir(), "nlee-runtimes"), componentId);
+        File pointer = new File(componentDir, "active");
+        try {
+            if (isSymlinkNoFollow(pointer) || !pointer.isFile()) return "";
+            String version = readSmallText(pointer).trim();
+            File selected = new File(componentDir, version);
+            if (!validToken(version) || isSymlinkNoFollow(selected) || !selected.isDirectory()) return "";
+            return version;
+        } catch (IOException error) {
+            return "";
+        }
+    }
+
+    /** Lists valid installed version directories without following symbolic links. */
+    public static List<String> getInstalledVersions(Context context, String componentId) {
+        java.util.ArrayList<String> versions = new java.util.ArrayList<>();
+        if (context == null || !validComponent(componentId)) return versions;
+        File componentDir = new File(new File(context.getFilesDir(), "nlee-runtimes"), componentId);
+        if (isSymlinkNoFollow(componentDir) || !componentDir.isDirectory()) return versions;
+        File[] entries = componentDir.listFiles();
+        if (entries == null) return versions;
+        for (File entry : entries) {
+            String name = entry.getName();
+            if (validToken(name) && !isSymlinkNoFollow(entry) && entry.isDirectory()) {
+                versions.add(name);
+            }
+        }
+        java.util.Collections.sort(versions);
+        return versions;
+    }
+
+    /**
+     * Atomically switches the NLEE package-store pointer to an already installed
+     * version. This does not alter a Winlator container or its active rootfs.
+     */
+    public static Result activateInstalledVersion(Context context, String componentId, String version) {
+        if (context == null || !validComponent(componentId) || !validToken(version)) {
+            return fail("Invalid runtime selection");
+        }
+        File componentDir = new File(new File(context.getFilesDir(), "nlee-runtimes"), componentId);
+        File target = new File(componentDir, version);
+        File activePointer = new File(componentDir, "active");
+        File pointerTemp = new File(componentDir, ".active-" + UUID.randomUUID());
+        try {
+            if (isSymlinkNoFollow(componentDir) || !componentDir.isDirectory()
+                    || isSymlinkNoFollow(target) || !target.isDirectory()) {
+                return fail("Selected runtime version is not installed");
+            }
+            writeSynced(pointerTemp, version + "\\n");
+            Os.rename(pointerTemp.getAbsolutePath(), activePointer.getAbsolutePath());
+            return new Result(true, "NLEE runtime selection updated", target);
+        } catch (Exception error) {
+            deleteTree(pointerTemp);
+            return fail(error.getMessage() == null ? "Unable to update runtime selection" : error.getMessage());
+        }
+    }
+
     private static void validateDependencies(File store, List<String> dependencies,
             String componentId) throws IOException {
         Set<String> seen = new HashSet<>();
