@@ -13,7 +13,6 @@ public class NleeSafeDirectoryTreeTest {
         @Override public boolean isDirectory(File path) { return path.isDirectory(); }
         @Override public boolean isSymlink(File path) { return path.equals(symlinkMarker); }
         @Override public boolean mkdir(File path) { return path.mkdir(); }
-        @Override public String canonicalPath(File path) throws IOException { return path.getCanonicalPath(); }
     }
 
     @Test public void createsNestedDirectoriesInsideStagingRoot() throws Exception {
