@@ -27,6 +27,7 @@
             <include>com/winlator/nlee/NleeStorageBudgetPolicy.java</include>
             <include>com/winlator/nlee/NleeSafeDirectoryTree.java</include>
             <include>com/winlator/nlee/NleeInstallRecovery.java</include>
+            <include>com/winlator/nlee/NleeContainerRuntimeProfile.java</include>
           </includes>
           <testIncludes><testInclude>**/*Test.java</testInclude></testIncludes>
         </configuration>
