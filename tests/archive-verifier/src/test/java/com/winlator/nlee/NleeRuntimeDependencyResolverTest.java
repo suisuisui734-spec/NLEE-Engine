@@ -97,6 +97,18 @@ public class NleeRuntimeDependencyResolverTest {
         assertTrue(result.incompatible.contains("libbad.so:wrong-ABI-or-ELF-type"));
     }
 
+    @Test public void resolvesTransitiveLibraryDependencies() throws Exception {
+        File root=root();
+        File binary=dynamicBox64(new File(root,"usr/local/bin/box64"),"libcpu.so",null);
+        dynamicBox64(new File(root,"usr/lib/libcpu.so"),"libsupport.so",null);
+        elf(new File(root,"usr/lib/libsupport.so"),3,183);
+        NleeRuntimeDependencyResolver.Result result =
+                NleeRuntimeDependencyResolver.inspect(root,binary,Collections.<File>emptyList());
+        assertTrue(result.ready);
+        assertEquals(2,result.resolved.size());
+        assertTrue(result.resolved.toString().contains("libsupport.so"));
+    }
+
     @Test public void rejectsRunpathOutsidePackage() throws Exception {
         File root=root();
         File binary=dynamicBox64(new File(root,"usr/local/bin/box64"),"libmissing.so","/system/lib64");
