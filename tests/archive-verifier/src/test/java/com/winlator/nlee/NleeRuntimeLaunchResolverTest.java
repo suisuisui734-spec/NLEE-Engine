@@ -46,7 +46,7 @@ public class NleeRuntimeLaunchResolverTest {
             writeDynamic(out, 5, 512);
             writeDynamic(out, 10, 256);
             writeDynamic(out, 0, 0);
-            out.seek(512); out.write(("\\0" + needed + "\\0").getBytes("US-ASCII"));
+            out.seek(512); out.write(("\0" + needed + "\0").getBytes("US-ASCII"));
         }
         assertTrue(file.setReadable(true, false));
         assertTrue(file.setExecutable(true, false));
