@@ -36,6 +36,7 @@ public final class NleeRuntimeInstaller {
     private static final long MAX_ENTRIES = 200000;
     private static final long MAX_ENTRY_BYTES = 16L * 1024L * 1024L * 1024L;
     private static final long MAX_TOTAL_BYTES = 64L * 1024L * 1024L * 1024L;
+    private static final long MAX_COMPRESSED_ARCHIVE_BYTES = 16L * 1024L * 1024L * 1024L;
     private static final long STORAGE_RESERVE_BYTES = 64L * 1024L * 1024L;
 
     public static final class Result {
@@ -186,12 +187,17 @@ public final class NleeRuntimeInstaller {
                     || !seen.add(dependency)) {
                 throw new IOException("Invalid runtime dependency metadata");
             }
-            File active = new File(new File(store, dependency), "active");
-            if (!active.isFile()) throw new IOException("Missing dependency: " + dependency);
+            File dependencyDir = new File(store, dependency);
+            File active = new File(dependencyDir, "active");
+            if (isSymlinkNoFollow(dependencyDir) || !dependencyDir.isDirectory()
+                    || isSymlinkNoFollow(active) || !active.isFile()) {
+                throw new IOException("Missing or unsafe dependency: " + dependency);
+            }
             String selected = readSmallText(active).trim();
-            if (!validToken(selected)
-                    || !new File(new File(store, dependency), selected).isDirectory()) {
-                throw new IOException("Dependency is not installed: " + dependency);
+            File selectedDir = new File(dependencyDir, selected);
+            if (!validToken(selected) || isSymlinkNoFollow(selectedDir)
+                    || !selectedDir.isDirectory()) {
+                throw new IOException("Dependency is not safely installed: " + dependency);
             }
         }
     }
@@ -204,13 +210,23 @@ public final class NleeRuntimeInstaller {
         }
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         byte[] buffer = new byte[BUFFER_SIZE];
+        long copied = 0;
+        StatFs storage = new StatFs(snapshot.getParentFile().getAbsolutePath());
         try (InputStream in = new BufferedInputStream(new FileInputStream(source), BUFFER_SIZE);
              FileOutputStream raw = new FileOutputStream(snapshot);
              BufferedOutputStream out = new BufferedOutputStream(raw, BUFFER_SIZE)) {
             int count;
             while ((count = in.read(buffer)) != -1) {
+                if (count > MAX_COMPRESSED_ARCHIVE_BYTES - copied) {
+                    throw new IOException("Compressed runtime package exceeds size limit");
+                }
+                long available = storage.getAvailableBytes();
+                if (count > available || available - count < STORAGE_RESERVE_BYTES) {
+                    throw new IOException("Insufficient free storage to stage runtime package");
+                }
                 digest.update(buffer, 0, count);
                 out.write(buffer, 0, count);
+                copied += count;
             }
             out.flush();
             raw.getFD().sync();
