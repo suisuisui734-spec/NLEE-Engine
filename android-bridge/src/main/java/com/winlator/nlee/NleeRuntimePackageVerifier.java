@@ -9,6 +9,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashSet;
@@ -69,6 +70,8 @@ public final class NleeRuntimePackageVerifier {
 
     private static void inspectTarZst(File archive) throws IOException {
         Set<String> paths = new HashSet<>();
+        Set<String> regularFiles = new HashSet<>();
+        Set<String> ancestorsWithChildren = new HashSet<>();
         long entries = 0;
         long totalBytes = 0;
         try (InputStream file = new BufferedInputStream(new FileInputStream(archive), BUFFER_SIZE);
@@ -91,6 +94,23 @@ public final class NleeRuntimePackageVerifier {
                 if (key.endsWith("/")) key = key.substring(0, key.length() - 1);
                 if (!paths.add(key)) throw new IOException("duplicate or case-colliding path: " + name);
 
+                // Reject file/directory ancestor conflicts regardless of TAR entry order.
+                int slash = key.indexOf('/');
+                while (slash >= 0) {
+                    String parent = key.substring(0, slash);
+                    if (regularFiles.contains(parent)) {
+                        throw new IOException("regular file used as a parent directory: " + name);
+                    }
+                    ancestorsWithChildren.add(parent);
+                    slash = key.indexOf('/', slash + 1);
+                }
+                if (entry.isFile()) {
+                    if (ancestorsWithChildren.contains(key)) {
+                        throw new IOException("regular file conflicts with an existing directory subtree: " + name);
+                    }
+                    regularFiles.add(key);
+                }
+
                 long size = entry.getSize();
                 if (size < 0 || (entry.isDirectory() && size != 0)) {
                     throw new IOException("invalid entry size: " + name);
@@ -106,7 +126,8 @@ public final class NleeRuntimePackageVerifier {
     }
 
     private static void validatePath(String path, boolean directory) throws IOException {
-        if (path == null || path.isEmpty() || path.length() > MAX_PATH_BYTES) {
+        if (path == null || path.isEmpty()
+                || path.getBytes(StandardCharsets.UTF_8).length > MAX_PATH_BYTES) {
             throw new IOException("empty or excessively long path");
         }
         if (path.startsWith("/") || path.indexOf('\\') >= 0
