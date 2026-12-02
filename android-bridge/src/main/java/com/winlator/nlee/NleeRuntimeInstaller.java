@@ -326,9 +326,6 @@ public final class NleeRuntimeInstaller {
             @Override public boolean isDirectory(File path) { return path.isDirectory(); }
             @Override public boolean isSymlink(File path) { return isSymlinkNoFollow(path); }
             @Override public boolean mkdir(File path) { return path.mkdir(); }
-            @Override public String canonicalPath(File path) throws IOException {
-                return path.getCanonicalPath();
-            }
         });
     }
 
