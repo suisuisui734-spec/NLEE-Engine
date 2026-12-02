@@ -70,7 +70,10 @@ public final class NleeRuntimeDependencyResolver {
                     interpreterStatus = "missing-or-not-approved";
                 } else {
                     try {
-                        readHeader(interpreter);
+                        ElfHeader loaderHeader = readHeader(interpreter);
+                        if (loaderHeader.machine != 183 || loaderHeader.type != 3) {
+                            throw new IOException("interpreter ABI mismatch");
+                        }
                         interpreterStatus = "found:" + main.interpreter;
                         resolved.add("interpreter:" + main.interpreter);
                     } catch (IOException invalid) {
@@ -100,7 +103,7 @@ public final class NleeRuntimeDependencyResolver {
                     unsafe.add("dependency-count-limit");
                     break;
                 }
-                File library = findLibrary(root, pending.searchDirs, name);
+                File library = findLibrary(root, pending.searchDirs, name, unsafe);
                 if (library == null) {
                     missing.add(name);
                     continue;
@@ -165,13 +168,16 @@ public final class NleeRuntimeDependencyResolver {
         }
     }
 
-    private static File findLibrary(File root, List<String> dirs, String name) throws IOException {
+    private static File findLibrary(File root, List<String> dirs, String name,
+            List<String> unsafe) throws IOException {
         for (String directory : dirs) {
             File candidate = new File(directory, name);
             if (!candidate.exists()) continue;
             if (!isSafeInside(root, candidate) || !candidate.isFile()
-                    || !candidate.canRead() || !candidate.getCanonicalFile().equals(candidate.getAbsoluteFile())) {
-                continue;
+                    || !candidate.canRead()
+                    || !candidate.getCanonicalFile().equals(candidate.getAbsoluteFile())) {
+                unsafe.add("unsafe-library-path:" + safeLabel(candidate.getPath()));
+                return null;
             }
             return candidate.getCanonicalFile();
         }
