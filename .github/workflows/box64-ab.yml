@@ -1,0 +1,106 @@
+name: Box64 ARM64 A/B build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - nlee/box64-lto-ab
+    paths:
+      - ".github/workflows/box64-ab.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build stock and NLEE-LTO Box64 0.4.4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout NLEE-Engine
+        uses: actions/checkout@v4
+
+      - name: Install ARM64 Linux cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake make gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
+            python3 git zstd file
+
+      - name: Checkout pinned Box64 source
+        run: |
+          git clone --depth 1 --branch v0.4.4 https://github.com/ptitSeb/box64.git box64-src
+          git -C box64-src rev-parse HEAD | tee box64-source-commit.txt
+
+      - name: Build stock baseline
+        run: |
+          cmake -S box64-src -B build-stock \
+            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+            -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc \
+            -DCMAKE_ASM_COMPILER=aarch64-linux-gnu-gcc \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DARM64=ON \
+            -DWINLATOR_GLIBC=ON \
+            -DNO_CONF_INSTALL=ON \
+            -DNO_LIB_INSTALL=ON
+          cmake --build build-stock --target box64 --parallel 2
+
+      - name: Build NLEE LTO candidate
+        run: |
+          cmake -S box64-src -B build-lto \
+            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+            -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc \
+            -DCMAKE_ASM_COMPILER=aarch64-linux-gnu-gcc \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -flto" \
+            -DCMAKE_EXE_LINKER_FLAGS="-flto" \
+            -DARM64=ON \
+            -DWINLATOR_GLIBC=ON \
+            -DNO_CONF_INSTALL=ON \
+            -DNO_LIB_INSTALL=ON
+          cmake --build build-lto --target box64 --parallel 2
+
+      - name: Package and compare both binaries
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/stock/usr/local/bin artifacts/lto/usr/local/bin
+          cp build-stock/box64 artifacts/stock/usr/local/bin/box64
+          cp build-lto/box64 artifacts/lto/usr/local/bin/box64
+          aarch64-linux-gnu-strip --strip-unneeded artifacts/stock/usr/local/bin/box64
+          aarch64-linux-gnu-strip --strip-unneeded artifacts/lto/usr/local/bin/box64
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
+            -C artifacts/stock -cf artifacts/box64-stock.tar usr
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
+            -C artifacts/lto -cf artifacts/box64-nlee-lto.tar usr
+          zstd -T0 -19 -f artifacts/box64-stock.tar -o artifacts/box64-0.4.4-stock.tzst
+          zstd -T0 -19 -f artifacts/box64-nlee-lto.tar -o artifacts/box64-0.4.4-nlee-lto.tzst
+          {
+            echo "Box64 source: $(cat box64-source-commit.txt)"
+            echo
+            echo "Stock binary:"
+            sha256sum artifacts/stock/usr/local/bin/box64
+            aarch64-linux-gnu-size artifacts/stock/usr/local/bin/box64
+            echo
+            echo "NLEE LTO candidate:"
+            sha256sum artifacts/lto/usr/local/bin/box64
+            aarch64-linux-gnu-size artifacts/lto/usr/local/bin/box64
+            echo
+            echo "Packages:"
+            sha256sum artifacts/*.tzst
+            ls -lh artifacts/*.tzst
+          } | tee artifacts/BUILD-REPORT.txt
+          file artifacts/stock/usr/local/bin/box64 artifacts/lto/usr/local/bin/box64
+          aarch64-linux-gnu-readelf -h artifacts/lto/usr/local/bin/box64 | grep -E 'Class:|Machine:'
+
+      - name: Upload Box64 A/B packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: NLEE-Box64-0.4.4-ARM64-AB
+          path: |
+            artifacts/box64-0.4.4-stock.tzst
+            artifacts/box64-0.4.4-nlee-lto.tzst
+            artifacts/BUILD-REPORT.txt
+          if-no-files-found: error
+          retention-days: 14
