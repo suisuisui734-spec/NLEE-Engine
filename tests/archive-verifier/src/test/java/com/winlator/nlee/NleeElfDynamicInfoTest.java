@@ -20,9 +20,9 @@ public class NleeElfDynamicInfoTest {
             put32(load,0,1); put64(load,8,0); put64(load,16,0); put64(load,32,512);
             out.seek(64); out.write(load);
             byte[] dyn = new byte[56];
-            put32(dyn,0,2); put64(dyn,8,128); put64(dyn,16,128); put64(dyn,32,64);
+            put32(dyn,0,2); put64(dyn,8,192); put64(dyn,16,192); put64(dyn,32,64);
             out.seek(120); out.write(dyn);
-            out.seek(128);
+            out.seek(192);
             writeDynamic(out,1,1);       // DT_NEEDED -> libc.so
             writeDynamic(out,5,256);     // DT_STRTAB
             writeDynamic(out,10,16);     // DT_STRSZ
@@ -57,7 +57,7 @@ public class NleeElfDynamicInfoTest {
     @Test public void rejectsDynamicStringTableOutsideLoadSegment() throws Exception {
         File file = dynamicElf();
         try (RandomAccessFile out = new RandomAccessFile(file, "rw")) {
-            out.seek(128 + 16 + 8);
+            out.seek(192 + 16 + 8);
             byte[] address = new byte[8]; put64(address,0,9000); out.write(address);
         }
         try {
