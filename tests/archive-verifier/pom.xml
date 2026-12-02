@@ -24,6 +24,7 @@
             <include>com/winlator/nlee/NleeArchivePathPolicy.java</include>
             <include>com/winlator/nlee/NleeRuntimePackageVerifier.java</include>
             <include>com/winlator/nlee/NleeInstallTransaction.java</include>
+            <include>com/winlator/nlee/NleeStorageBudgetPolicy.java</include>
           </includes>
           <testIncludes><testInclude>**/*Test.java</testInclude></testIncludes>
         </configuration>
