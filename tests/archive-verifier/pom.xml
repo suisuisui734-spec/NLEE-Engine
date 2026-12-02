@@ -30,6 +30,7 @@
             <include>com/winlator/nlee/NleeContainerRuntimeProfile.java</include>
             <include>com/winlator/nlee/NleeBox64RuntimeLayout.java</include>
             <include>com/winlator/nlee/NleeElfDynamicInfo.java</include>
+            <include>com/winlator/nlee/NleeElfSymbolVersions.java</include>
             <include>com/winlator/nlee/NleeRuntimeDependencyResolver.java</include>
             <include>com/winlator/nlee/NleeRuntimeLaunchResolver.java</include>
             <include>com/winlator/nlee/NleeRuntimeExecutionPreflight.java</include>
