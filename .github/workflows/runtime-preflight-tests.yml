@@ -1,0 +1,29 @@
+name: NLEE runtime preflight tests
+
+on:
+  push:
+    branches: [main, runtime-execution-preflight]
+    paths:
+      - "android-bridge/src/main/java/com/winlator/nlee/**"
+      - "tests/archive-verifier/**"
+      - ".github/workflows/runtime-preflight-tests.yml"
+  pull_request:
+    paths:
+      - "android-bridge/src/main/java/com/winlator/nlee/**"
+      - "tests/archive-verifier/**"
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-preflight:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Run runtime archive and launch preflight tests
+        run: mvn -B -f tests/archive-verifier/pom.xml test
