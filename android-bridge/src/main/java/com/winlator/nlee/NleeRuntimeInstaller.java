@@ -169,7 +169,7 @@ public final class NleeRuntimeInstaller {
                     || isSymlinkNoFollow(target) || !target.isDirectory()) {
                 return fail("Selected runtime version is not installed");
             }
-            writeSynced(pointerTemp, version + "\\n");
+            writeSynced(pointerTemp, version + "\n");
             Os.rename(pointerTemp.getAbsolutePath(), activePointer.getAbsolutePath());
             return new Result(true, "NLEE runtime selection updated", target);
         } catch (Exception error) {
