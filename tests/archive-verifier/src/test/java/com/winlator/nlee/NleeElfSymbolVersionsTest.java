@@ -21,7 +21,7 @@ public class NleeElfSymbolVersionsTest {
             byte[] strings=new byte[]{0,'l','i','b','c','.','s','o','.','6',0,
                     'G','L','I','B','C','_','2','.','1','7',0};
             r.seek(256);r.write(strings);
-            byte[] vn=new byte[32];p16(vn,0,1);p16(vn,2,1);p32(vn,4,1);p32(vn,8,16);
+            byte[] vn=new byte[16];p16(vn,0,1);p16(vn,2,1);p32(vn,4,1);p32(vn,8,16);
             r.seek(320);r.write(vn);
             byte[] va=new byte[16];p32(va,0,0);p16(va,6,2);p32(va,8,11);p32(va,12,0);
             r.write(va);
