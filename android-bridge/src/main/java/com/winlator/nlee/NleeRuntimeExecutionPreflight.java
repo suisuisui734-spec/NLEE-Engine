@@ -36,7 +36,8 @@ public final class NleeRuntimeExecutionPreflight {
             File appRoot = appFilesDir.getCanonicalFile();
             File root = runtimeRoot.getCanonicalFile();
             File binary = executable.getCanonicalFile();
-            if (!runtimeRoot.getAbsoluteFile().equals(root)
+            if (!appFilesDir.getAbsoluteFile().equals(appRoot)
+                    || !runtimeRoot.getAbsoluteFile().equals(root)
                     || !executable.getAbsoluteFile().equals(binary)) {
                 return result(Status.BLOCKED, "Runtime path contains a symbolic link", "", "");
             }
