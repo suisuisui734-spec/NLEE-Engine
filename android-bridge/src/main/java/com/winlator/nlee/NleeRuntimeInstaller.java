@@ -223,10 +223,8 @@ public final class NleeRuntimeInstaller {
                 if (count > MAX_COMPRESSED_ARCHIVE_BYTES - copied) {
                     throw new IOException("Compressed runtime package exceeds size limit");
                 }
-                long available = storage.getAvailableBytes();
-                if (count > available || available - count < STORAGE_RESERVE_BYTES) {
-                    throw new IOException("Insufficient free storage to stage runtime package");
-                }
+                NleeStorageBudgetPolicy.requireAvailable(
+                        storage.getAvailableBytes(), count, STORAGE_RESERVE_BYTES);
                 digest.update(buffer, 0, count);
                 out.write(buffer, 0, count);
                 copied += count;
@@ -262,11 +260,11 @@ public final class NleeRuntimeInstaller {
                 if (!paths.add(key)) throw new IOException("Duplicate archive path: " + name);
 
                 long size = entry.getSize();
-                if (size < 0 || size > MAX_ENTRY_BYTES || size > MAX_TOTAL_BYTES - total
+                if (size < 0 || size > MAX_ENTRY_BYTES
                         || (entry.isDirectory() && size != 0)) {
                     throw new IOException("Archive size limit or entry size violation");
                 }
-                total += size;
+                total = NleeStorageBudgetPolicy.addExpandedBytes(total, size, MAX_TOTAL_BYTES);
                 checkAvailableSpace(staging, size);
 
                 File output = new File(staging, name);
@@ -348,10 +346,8 @@ public final class NleeRuntimeInstaller {
 
     private static void checkAvailableSpace(File directory, long nextFileBytes) throws IOException {
         StatFs stat = new StatFs(directory.getAbsolutePath());
-        long available = stat.getAvailableBytes();
-        if (nextFileBytes > available || available - nextFileBytes < STORAGE_RESERVE_BYTES) {
-            throw new IOException("Insufficient free storage for runtime package");
-        }
+        NleeStorageBudgetPolicy.requireAvailable(
+                stat.getAvailableBytes(), nextFileBytes, STORAGE_RESERVE_BYTES);
     }
 
     private static boolean isSymlinkNoFollow(File file) {
