@@ -9,24 +9,16 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HashSet;
 import java.util.Locale;
-import java.util.Set;
 
-/**
- * Read-only verifier for optional .tar.zst runtime packages.
- * It hashes the actual archive bytes and inspects every TAR entry before any
- * extraction. It deliberately does not install, extract, or activate files.
- */
+/** Read-only verifier for optional .tar.zst runtime packages. */
 public final class NleeRuntimePackageVerifier {
     private static final int BUFFER_SIZE = 64 * 1024;
     private static final long MAX_ENTRIES = 200000;
     private static final long MAX_ENTRY_BYTES = 16L * 1024L * 1024L * 1024L;
     private static final long MAX_TOTAL_BYTES = 64L * 1024L * 1024L * 1024L;
-    private static final int MAX_PATH_BYTES = 4096;
 
     public static final class Result {
         public final boolean valid;
@@ -69,9 +61,7 @@ public final class NleeRuntimePackageVerifier {
     }
 
     private static void inspectTarZst(File archive) throws IOException {
-        Set<String> paths = new HashSet<>();
-        Set<String> regularFiles = new HashSet<>();
-        Set<String> ancestorsWithChildren = new HashSet<>();
+        NleeArchivePathPolicy pathPolicy = new NleeArchivePathPolicy();
         long entries = 0;
         long totalBytes = 0;
         try (InputStream file = new BufferedInputStream(new FileInputStream(archive), BUFFER_SIZE);
@@ -88,34 +78,17 @@ public final class NleeRuntimePackageVerifier {
                     throw new IOException("special filesystem entries are not allowed");
                 }
 
-                String name = entry.getName();
-                validatePath(name, entry.isDirectory());
-                String key = name.toLowerCase(Locale.ROOT);
-                if (key.endsWith("/")) key = key.substring(0, key.length() - 1);
-                if (!paths.add(key)) throw new IOException("duplicate or case-colliding path: " + name);
-
-                // Reject file/directory ancestor conflicts regardless of TAR entry order.
-                int slash = key.indexOf('/');
-                while (slash >= 0) {
-                    String parent = key.substring(0, slash);
-                    if (regularFiles.contains(parent)) {
-                        throw new IOException("regular file used as a parent directory: " + name);
-                    }
-                    ancestorsWithChildren.add(parent);
-                    slash = key.indexOf('/', slash + 1);
-                }
-                if (entry.isFile()) {
-                    if (ancestorsWithChildren.contains(key)) {
-                        throw new IOException("regular file conflicts with an existing directory subtree: " + name);
-                    }
-                    regularFiles.add(key);
+                try {
+                    pathPolicy.accept(entry.getName(), entry.isDirectory());
+                } catch (IllegalArgumentException invalidPath) {
+                    throw new IOException(invalidPath.getMessage(), invalidPath);
                 }
 
                 long size = entry.getSize();
                 if (size < 0 || (entry.isDirectory() && size != 0)) {
-                    throw new IOException("invalid entry size: " + name);
+                    throw new IOException("invalid entry size: " + entry.getName());
                 }
-                if (size > MAX_ENTRY_BYTES) throw new IOException("entry exceeds size limit: " + name);
+                if (size > MAX_ENTRY_BYTES) throw new IOException("entry exceeds size limit: " + entry.getName());
                 if (size > MAX_TOTAL_BYTES - totalBytes) {
                     throw new IOException("expanded archive exceeds size limit");
                 }
@@ -125,41 +98,12 @@ public final class NleeRuntimePackageVerifier {
         if (entries == 0) throw new IOException("archive is empty");
     }
 
-    private static void validatePath(String path, boolean directory) throws IOException {
-        if (path == null || path.isEmpty()
-                || path.getBytes(StandardCharsets.UTF_8).length > MAX_PATH_BYTES) {
-            throw new IOException("empty or excessively long path");
-        }
-        if (path.startsWith("/") || path.indexOf('\\') >= 0
-                || path.indexOf(':') >= 0 || path.indexOf('\0') >= 0
-                || path.contains("//")) {
-            throw new IOException("absolute or malformed path: " + path);
-        }
-        if (directory != path.endsWith("/")) {
-            throw new IOException("directory marker mismatch: " + path);
-        }
-        String[] parts = path.split("/", -1);
-        int limit = directory ? parts.length - 1 : parts.length;
-        for (int i = 0; i < limit; i++) {
-            String part = parts[i];
-            if (part.isEmpty() || part.equals(".") || part.equals("..")) {
-                throw new IOException("path traversal segment: " + path);
-            }
-            for (int j = 0; j < part.length(); j++) {
-                char c = part.charAt(j);
-                if (c < 0x20 || c == 0x7f) throw new IOException("control character in path");
-            }
-        }
-    }
-
     private static String sha256(File file) throws IOException, NoSuchAlgorithmException {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         byte[] buffer = new byte[BUFFER_SIZE];
         try (InputStream input = new BufferedInputStream(new FileInputStream(file), BUFFER_SIZE)) {
             int count;
-            while ((count = input.read(buffer)) != -1) {
-                digest.update(buffer, 0, count);
-            }
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
         }
         StringBuilder result = new StringBuilder(64);
         for (byte value : digest.digest()) {
