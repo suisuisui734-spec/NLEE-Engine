@@ -3,12 +3,13 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
 void expect(bool ok, const char* message) {
   if (!ok) {
-    std::cerr << "FAILED: " << message << '\\n';
+    std::cerr << "FAILED: " << message << '\n';
     std::exit(EXIT_FAILURE);
   }
 }
@@ -61,6 +62,6 @@ int main() {
   expect(std::string(runtime_inventory_status_name(
              RuntimeInventoryStatus::Selected)) == "selected",
          "stable status name exposed");
-  std::cout << "All runtime inventory tests passed\\n";
+  std::cout << "All runtime inventory tests passed\n";
   return EXIT_SUCCESS;
 }
