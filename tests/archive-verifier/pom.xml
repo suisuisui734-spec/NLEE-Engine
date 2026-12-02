@@ -29,6 +29,7 @@
             <include>com/winlator/nlee/NleeInstallRecovery.java</include>
             <include>com/winlator/nlee/NleeContainerRuntimeProfile.java</include>
             <include>com/winlator/nlee/NleeBox64RuntimeLayout.java</include>
+            <include>com/winlator/nlee/NleeElfDynamicInfo.java</include>
           </includes>
           <testIncludes><testInclude>**/*Test.java</testInclude></testIncludes>
         </configuration>
