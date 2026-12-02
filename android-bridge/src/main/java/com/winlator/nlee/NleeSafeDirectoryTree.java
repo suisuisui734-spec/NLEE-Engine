@@ -10,7 +10,7 @@ public final class NleeSafeDirectoryTree {
         boolean isDirectory(File path);
         boolean isSymlink(File path);
         boolean mkdir(File path);
-        String canonicalPath(File path) throws IOException;
+        String absolutePath(File path);
     }
 
     private NleeSafeDirectoryTree() {}
@@ -19,8 +19,8 @@ public final class NleeSafeDirectoryTree {
         if (root == null || target == null || operations == null) {
             throw new IOException("Invalid staging directory");
         }
-        String rootPath = operations.canonicalPath(root);
-        String targetPath = operations.canonicalPath(target);
+        String rootPath = root.getAbsolutePath();
+        String targetPath = target.getAbsolutePath();
         if (!targetPath.equals(rootPath) && !targetPath.startsWith(rootPath + File.separator)) {
             throw new IOException("Directory path escapes staging root");
         }
