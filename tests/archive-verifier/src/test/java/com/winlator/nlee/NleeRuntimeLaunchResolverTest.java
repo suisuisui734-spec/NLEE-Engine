@@ -30,6 +30,35 @@ public class NleeRuntimeLaunchResolverTest {
         assertTrue(file.setExecutable(true, false));
     }
 
+    private void dynamicElf(File file, String needed) throws Exception {
+        try (RandomAccessFile out = new RandomAccessFile(file, "rw")) {
+            out.setLength(1024);
+            byte[] h = new byte[64];
+            h[0]=0x7f; h[1]='E'; h[2]='L'; h[3]='F'; h[4]=2; h[5]=1;
+            h[16]=3; h[18]=(byte)183; h[32]=64; h[52]=64; h[54]=56; h[56]=2;
+            out.seek(0); out.write(h);
+            byte[] load = new byte[56]; load[0]=1; load[33]=4;
+            out.seek(64); out.write(load);
+            byte[] dyn = new byte[56]; dyn[0]=2; dyn[9]=1; dyn[17]=1; dyn[32]=64;
+            out.seek(120); out.write(dyn);
+            out.seek(256);
+            writeDynamic(out, 1, 1);
+            writeDynamic(out, 5, 512);
+            writeDynamic(out, 10, 256);
+            writeDynamic(out, 0, 0);
+            out.seek(512); out.write(("\\0" + needed + "\\0").getBytes("US-ASCII"));
+        }
+        assertTrue(file.setReadable(true, false));
+        assertTrue(file.setExecutable(true, false));
+    }
+
+    private static void writeDynamic(RandomAccessFile out, long tag, long value) throws Exception {
+        byte[] entry = new byte[16];
+        for (int i=0;i<8;i++) entry[i]=(byte)(tag >>> (8*i));
+        for (int i=0;i<8;i++) entry[8+i]=(byte)(value >>> (8*i));
+        out.write(entry);
+    }
+
     @Test public void noPreferenceKeepsWinlatorDefault() {
         NleeRuntimeLaunchResolver.Result r = NleeRuntimeLaunchResolver.inspect(
                 null, null, Collections.<String>emptyList(), Collections.<File>emptyList());
@@ -56,6 +85,16 @@ public class NleeRuntimeLaunchResolverTest {
         assertTrue(r.layout.valid);
         assertTrue(r.dependencies.ready);
         assertTrue(r.reason.contains("not executed"));
+    }
+
+    @Test public void missingDynamicDependencyFailsOpen() throws Exception {
+        File root = store();
+        File binary = new File(root, "box64/0.4.4/usr/local/bin/box64");
+        dynamicElf(binary, "libmissing-nlee-test.so");
+        NleeRuntimeLaunchResolver.Result r = NleeRuntimeLaunchResolver.inspect(
+                root, "0.4.4", Arrays.asList("0.4.4"), Collections.<File>emptyList());
+        assertEquals(NleeRuntimeLaunchResolver.Decision.UNAVAILABLE_FALLBACK, r.decision);
+        assertTrue(r.dependencies.missing.contains("libmissing-nlee-test.so"));
     }
 
     @Test public void malformedLayoutFallsBack() throws Exception {
