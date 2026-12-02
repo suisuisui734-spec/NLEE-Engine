@@ -57,6 +57,7 @@ public final class NleeRuntimeDependencyResolver {
             File root = canonicalDirectory(runtimeRoot);
             File binary = canonicalFileInside(root, executable);
             ElfHeader mainHeader = readHeader(binary);
+            if (mainHeader.machine != 183) unsafe.add("Box64 is not AArch64");
             if (mainHeader.type != 2 && mainHeader.type != 3) {
                 unsafe.add("Box64 is not ET_EXEC/ET_DYN");
             }
@@ -81,8 +82,8 @@ public final class NleeRuntimeDependencyResolver {
 
             Queue<Pending> queue = new ArrayDeque<>();
             Set<String> visited = new HashSet<>();
-            for (String name : main.neededLibraries) queue.add(new Pending(name, 1));
-            List<String> searchDirs = collectSearchDirs(root, binary.getParentFile(), main, unsafe);
+            List<String> mainSearchDirs = collectSearchDirs(root, binary.getParentFile(), main, unsafe);
+            for (String name : main.neededLibraries) queue.add(new Pending(name, 1, mainSearchDirs));
             while (!queue.isEmpty()) {
                 Pending pending = queue.remove();
                 if (pending.depth > MAX_DEPTH) {
@@ -99,7 +100,7 @@ public final class NleeRuntimeDependencyResolver {
                     unsafe.add("dependency-count-limit");
                     break;
                 }
-                File library = findLibrary(root, searchDirs, name);
+                File library = findLibrary(root, pending.searchDirs, name);
                 if (library == null) {
                     missing.add(name);
                     continue;
@@ -117,8 +118,9 @@ public final class NleeRuntimeDependencyResolver {
                 }
                 resolved.add(name + ":" + relative(root, library));
                 NleeElfDynamicInfo child = NleeElfDynamicInfo.inspect(library);
+                List<String> childSearchDirs = collectSearchDirs(root, library.getParentFile(), child, unsafe);
                 for (String childName : child.neededLibraries) {
-                    queue.add(new Pending(childName, pending.depth + 1));
+                    queue.add(new Pending(childName, pending.depth + 1, childSearchDirs));
                 }
                 if (child.interpreter != null) {
                     unsafe.add(name + ":shared-library-declares-interpreter");
@@ -135,12 +137,12 @@ public final class NleeRuntimeDependencyResolver {
             NleeElfDynamicInfo info, List<String> unsafe) throws IOException {
         LinkedHashSet<String> dirs = new LinkedHashSet<>();
         dirs.add(binaryParent.getCanonicalPath());
+        addDynamicPaths(root, binaryParent, info.rpath, dirs, unsafe);
+        addDynamicPaths(root, binaryParent, info.runpath, dirs, unsafe);
         for (String path : DEFAULT_LIBRARY_DIRS) {
             File candidate = new File(root, path);
             if (candidate.isDirectory() && isSafeInside(root, candidate)) dirs.add(candidate.getCanonicalPath());
         }
-        addDynamicPaths(root, binaryParent, info.rpath, dirs, unsafe);
-        addDynamicPaths(root, binaryParent, info.runpath, dirs, unsafe);
         List<String> result = new ArrayList<>();
         for (String dir : dirs) result.add(dir);
         return result;
@@ -259,6 +261,11 @@ public final class NleeRuntimeDependencyResolver {
     private static final class Pending {
         final String name;
         final int depth;
-        Pending(String name, int depth) { this.name = name; this.depth = depth; }
+        final List<String> searchDirs;
+        Pending(String name, int depth, List<String> searchDirs) {
+            this.name = name;
+            this.depth = depth;
+            this.searchDirs = searchDirs;
+        }
     }
 }
