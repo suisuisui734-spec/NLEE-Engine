@@ -36,6 +36,10 @@ public final class NleeRuntimeExecutionPreflight {
             File appRoot = appFilesDir.getCanonicalFile();
             File root = runtimeRoot.getCanonicalFile();
             File binary = executable.getCanonicalFile();
+            if (!runtimeRoot.getAbsoluteFile().equals(root)
+                    || !executable.getAbsoluteFile().equals(binary)) {
+                return result(Status.BLOCKED, "Runtime path contains a symbolic link", "", "");
+            }
             if (!isWithin(root, appRoot) || !isWithin(binary, root)) {
                 return result(Status.BLOCKED, "Runtime or executable escapes app-private storage", "", "");
             }
