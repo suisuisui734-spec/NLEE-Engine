@@ -102,7 +102,11 @@ public final class NleeRuntimeInstaller {
             NleeInstallTransaction.publishAndActivate(staging, destination,
                     pointerTemp, activePointer, new NleeInstallTransaction.FileOperations() {
                         @Override public void rename(File source, File target) throws IOException {
-                            Os.rename(source.getAbsolutePath(), target.getAbsolutePath());
+                            try {
+                                Os.rename(source.getAbsolutePath(), target.getAbsolutePath());
+                            } catch (android.system.ErrnoException error) {
+                                throw new IOException("Atomic runtime rename failed", error);
+                            }
                         }
                         @Override public void deleteTree(File target) {
                             NleeRuntimeInstaller.deleteTree(target);
