@@ -7,7 +7,7 @@
 namespace {
 void expect(bool ok, const char* message) {
   if (!ok) {
-    std::cerr << "FAILED: " << message << '\\n';
+    std::cerr << "FAILED: " << message << '\n';
     std::exit(EXIT_FAILURE);
   }
 }
@@ -30,7 +30,7 @@ int main() {
       {"C:/windows/file", 10, false, false, false}}).valid,
       "drive path rejected");
   expect(!validate_runtime_archive_entries({
-      {"dir\\\\file", 10, false, false, false}}).valid,
+      {"dir\\file", 10, false, false, false}}).valid,
       "backslash path rejected");
   expect(!validate_runtime_archive_entries({
       {"link", 0, false, true, false}}).valid,
@@ -53,6 +53,6 @@ int main() {
       {"b", 1, false, false, false}}, small).valid,
       "entry count limit enforced");
 
-  std::cout << "All runtime archive policy tests passed\\n";
+  std::cout << "All runtime archive policy tests passed\n";
   return EXIT_SUCCESS;
 }
