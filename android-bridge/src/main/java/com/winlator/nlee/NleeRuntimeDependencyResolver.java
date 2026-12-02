@@ -186,21 +186,32 @@ public final class NleeRuntimeDependencyResolver {
 
     private static File resolveInterpreter(File runtimeRoot, String interpreter,
             List<File> approvedRoots) throws IOException {
-        if (interpreter == null || !interpreter.startsWith("/") || interpreter.contains("..")
-                || interpreter.indexOf('\\\\') >= 0) return null;
+        if (interpreter == null || !interpreter.startsWith("/")
+                || interpreter.indexOf('\\') >= 0) return null;
+        String[] segments = interpreter.substring(1).split("/", -1);
+        for (String segment : segments) {
+            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)) return null;
+        }
+
+        // PT_INTERP is an absolute guest path. First resolve it against the
+        // package root, not the Android host root.
+        File packaged = new File(runtimeRoot, interpreter.substring(1));
+        if (packaged.exists()) {
+            if (!packaged.isFile() || !packaged.getCanonicalFile().equals(packaged.getAbsoluteFile())
+                    || !isSafeInside(runtimeRoot, packaged)) return null;
+            return packaged.getCanonicalFile();
+        }
+
+        // A host interpreter is accepted only beneath an explicitly approved root.
         File requested = new File(interpreter);
         if (!requested.exists() || !requested.isFile()
                 || !requested.getCanonicalFile().equals(requested.getAbsoluteFile())) return null;
         String path = requested.getCanonicalPath();
-        String packagePath = runtimeRoot.getCanonicalPath();
-        if (path.startsWith(packagePath + File.separator)) return requested.getCanonicalFile();
         if (approvedRoots == null) return null;
         for (File approved : approvedRoots) {
             if (approved == null || !approved.isDirectory()) continue;
             String rootPath = approved.getCanonicalPath();
-            if (path.equals(rootPath) || path.startsWith(rootPath + File.separator)) {
-                return requested.getCanonicalFile();
-            }
+            if (path.startsWith(rootPath + File.separator)) return requested.getCanonicalFile();
         }
         return null;
     }
