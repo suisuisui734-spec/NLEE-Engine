@@ -150,4 +150,28 @@ public class NleeRuntimeDependencyResolverTest {
         assertFalse(result.ready);
         assertTrue(result.unsafe.toString().contains("RPATH/RUNPATH-outside-package"));
     }
+
+    @Test public void resolvesPackageContainedElfInterpreter() throws Exception {
+        File root=root();
+        File loader=new File(root,"lib/ld-linux-aarch64.so.1");
+        File binary=dynamicBox64WithInterpreter(new File(root,"usr/local/bin/box64"),
+                loader.getAbsolutePath());
+        elf(loader,3,183);
+        NleeRuntimeDependencyResolver.Result result =
+                NleeRuntimeDependencyResolver.inspect(root,binary,Collections.<File>emptyList());
+        assertTrue(describe(result),result.ready);
+        assertEquals("found:" + loader.getAbsolutePath(),result.interpreterStatus);
+    }
+
+    @Test public void rejectsUnapprovedExternalElfInterpreter() throws Exception {
+        File root=root();
+        File external=Files.createTempFile("nlee-unapproved-loader",".so").toFile();
+        elf(external,3,183);
+        File binary=dynamicBox64WithInterpreter(new File(root,"usr/local/bin/box64"),
+                external.getAbsolutePath());
+        NleeRuntimeDependencyResolver.Result result =
+                NleeRuntimeDependencyResolver.inspect(root,binary,Collections.<File>emptyList());
+        assertFalse(describe(result),result.ready);
+        assertTrue(result.missing.toString().contains("interpreter:"));
+    }
 }
