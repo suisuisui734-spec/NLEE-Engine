@@ -174,4 +174,14 @@ public class NleeRuntimeDependencyResolverTest {
         assertFalse(describe(result),result.ready);
         assertTrue(result.missing.toString().contains("interpreter:"));
     }
+
+    @Test public void rejectsTraversalInElfInterpreterPath() throws Exception {
+        File root=root();
+        File binary=dynamicBox64WithInterpreter(new File(root,"usr/local/bin/box64"),
+                "/lib/../system/bin/linker64");
+        NleeRuntimeDependencyResolver.Result result =
+                NleeRuntimeDependencyResolver.inspect(root,binary,Collections.<File>emptyList());
+        assertFalse(describe(result),result.ready);
+        assertTrue(result.missing.toString().contains("interpreter:"));
+    }
 }
