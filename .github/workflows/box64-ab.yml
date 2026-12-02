@@ -25,7 +25,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             cmake make gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
-            python3 git zstd file
+            libc6-dev-arm64-cross python3 git zstd file
 
       - name: Checkout pinned Box64 source
         run: |
