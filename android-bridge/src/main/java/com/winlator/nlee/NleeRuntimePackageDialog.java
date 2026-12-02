@@ -22,6 +22,8 @@ import androidx.fragment.app.DialogFragment;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.BufferedReader;
+import java.io.FileReader;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -78,6 +80,11 @@ public final class NleeRuntimePackageDialog extends DialogFragment {
         content.addView(activateButton);
         activateButton.setOnClickListener(v -> activateSelectedVersion());
 
+        Button preflightButton = new Button(context);
+        preflightButton.setText("Check Box64 execution prerequisites");
+        content.addView(preflightButton);
+        preflightButton.setOnClickListener(v -> inspectBox64Execution());
+
         statusView = new TextView(context);
         statusView.setText("SHA-256 verifies file integrity, not publisher identity. Use checksums from a trusted official release. Installed packages remain in private NLEE storage and are not yet connected to Winlator containers.");
         statusView.setTextIsSelectable(true);
@@ -132,6 +139,42 @@ public final class NleeRuntimePackageDialog extends DialogFragment {
                 (active.isEmpty() ? "none" : active) +
                 "\nSHA-256 verifies integrity only; it does not authenticate the publisher. " +
                 "These packages are not yet connected to Winlator containers.");
+    }
+
+    private void inspectBox64Execution() {
+        if (!"box64".equals(componentSpinner.getSelectedItem().toString())) {
+            statusView.setText("Select the box64 component first.");
+            return;
+        }
+        Object selected = versionsSpinner.getSelectedItem();
+        if (selected == null || "(none installed)".contentEquals(selected.toString())) {
+            statusView.setText("No installed Box64 package is selected.");
+            return;
+        }
+        String version = selected.toString();
+        File versionRoot = new File(new File(new File(requireContext().getFilesDir(),
+                "nlee-runtimes"), "box64"), version);
+        NleeBox64RuntimeLayout.Result layout = NleeBox64RuntimeLayout.inspect(versionRoot);
+        if (!layout.valid) {
+            statusView.setText("BLOCKED: Box64 package layout is invalid. " + layout.reason);
+            return;
+        }
+        StringBuilder mountInfo = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new FileReader("/proc/self/mountinfo"))) {
+            String line;
+            while ((line = reader.readLine()) != null) mountInfo.append(line).append('\\n');
+        } catch (Exception error) {
+            statusView.setText("UNKNOWN: Android mount information is unavailable.");
+            return;
+        }
+        NleeRuntimeExecutionPreflight.Result result =
+                NleeRuntimeExecutionPreflight.inspect(requireContext().getFilesDir(),
+                        versionRoot, layout.executable, mountInfo.toString());
+        statusView.setText("Execution prerequisite: " + result.status +
+                "\\n" + result.reason +
+                "\\nMount: " + (result.mountPoint.isEmpty() ? "unknown" : result.mountPoint) +
+                "\\nELF interpreter: " + (result.interpreter.isEmpty() ? "unknown" : result.interpreter) +
+                "\\nNo runtime was executed or connected to a container. SELinux and real launch remain unverified.");
     }
 
     private void activateSelectedVersion() {
