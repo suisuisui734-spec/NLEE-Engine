@@ -85,6 +85,7 @@ public final class NleeRuntimeInstaller {
         try {
             ensureDirectory(store);
             ensureDirectory(componentDir);
+            recoverStaleArtifacts(store);
             validateDependencies(store, dependencies, componentId);
             if (destination.exists()) return fail("This runtime version is already installed");
 
@@ -180,6 +181,25 @@ public final class NleeRuntimeInstaller {
             deleteTree(pointerTemp);
             return fail(error.getMessage() == null ? "Unable to update runtime selection" : error.getMessage());
         }
+    }
+
+    private static void recoverStaleArtifacts(File store) throws IOException {
+        NleeInstallRecovery.cleanup(store, new NleeInstallRecovery.FileOperations() {
+            @Override public File[] children(File directory) { return directory.listFiles(); }
+            @Override public boolean exists(File file) { return file.exists(); }
+            @Override public boolean isDirectory(File file) { return file.isDirectory(); }
+            @Override public boolean isSymlink(File file) { return isSymlinkNoFollow(file); }
+            @Override public long lastModified(File file) { return file.lastModified(); }
+            @Override public void deleteTree(File file) throws IOException {
+                if (isSymlinkNoFollow(file)) {
+                    if (!file.delete()) throw new IOException("Unable to remove stale symlink artifact");
+                    return;
+                }
+                File[] children = file.isDirectory() ? file.listFiles() : null;
+                if (children != null) for (File child : children) deleteTree(child);
+                if (file.exists() && !file.delete()) throw new IOException("Unable to remove stale install artifact");
+            }
+        }, System.currentTimeMillis(), NleeInstallRecovery.DEFAULT_STALE_AGE_MILLIS);
     }
 
     private static void validateDependencies(File store, List<String> dependencies,
