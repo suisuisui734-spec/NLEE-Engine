@@ -19,11 +19,13 @@ public final class NleeBox64RuntimeLayout {
         public final boolean valid;
         public final File executable;
         public final String reason;
+        public final NleeElfDynamicInfo dynamicInfo;
 
-        private Result(boolean valid, File executable, String reason) {
+        private Result(boolean valid, File executable, String reason, NleeElfDynamicInfo dynamicInfo) {
             this.valid = valid;
             this.executable = executable;
             this.reason = reason;
+            this.dynamicInfo = dynamicInfo;
         }
     }
 
@@ -74,7 +76,8 @@ public final class NleeBox64RuntimeLayout {
                     return invalid("Box64 executable is not an AArch64 ELF executable");
                 }
             }
-            return new Result(true, executable, "Valid ARM64 Box64 ELF layout");
+            NleeElfDynamicInfo dynamicInfo = NleeElfDynamicInfo.inspect(executable);
+            return new Result(true, executable, "Valid ARM64 Box64 ELF layout", dynamicInfo);
         } catch (IOException error) {
             return invalid("Unable to inspect Box64 executable");
         }
@@ -89,6 +92,6 @@ public final class NleeBox64RuntimeLayout {
     }
 
     private static Result invalid(String reason) {
-        return new Result(false, null, reason);
+        return new Result(false, null, reason, null);
     }
 }
