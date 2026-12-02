@@ -244,7 +244,7 @@ public final class NleeRuntimeInstaller {
     private static void ensureNoSymlinkParents(File root, File parent) throws IOException {
         File current = parent;
         while (current != null && !current.equals(root)) {
-            if (android.system.OsConstants.S_ISLNK(android.system.Os.lstat(current.getAbsolutePath()).st_mode)) {
+            if (isSymlinkNoFollow(current)) {
                 throw new IOException("Symlink in staging path");
             }
             current = current.getParentFile();
@@ -259,11 +259,19 @@ public final class NleeRuntimeInstaller {
         }
     }
 
+    private static boolean isSymlinkNoFollow(File file) {
+        try {
+            return android.system.OsConstants.S_ISLNK(Os.lstat(file.getAbsolutePath()).st_mode);
+        } catch (android.system.ErrnoException error) {
+            // Fail closed: an unreadable path is never traversed or accepted.
+            return true;
+        }
+    }
+
     private static void ensureDirectory(File directory) throws IOException {
         if (directory == null) throw new IOException("Invalid destination directory");
         if (directory.exists()) {
-            if (!directory.isDirectory() || android.system.OsConstants.S_ISLNK(
-                    Os.lstat(directory.getAbsolutePath()).st_mode)) {
+            if (!directory.isDirectory() || isSymlinkNoFollow(directory)) {
                 throw new IOException("Destination is not a safe directory");
             }
             return;
@@ -316,8 +324,7 @@ public final class NleeRuntimeInstaller {
 
     private static void deleteTree(File file) {
         if (file == null || !file.exists()) return;
-        if (file.isDirectory() && !android.system.OsConstants.S_ISLNK(
-                Os.lstat(file.getAbsolutePath()).st_mode)) {
+        if (file.isDirectory() && !isSymlinkNoFollow(file)) {
             File[] children = file.listFiles();
             if (children != null) for (File child : children) deleteTree(child);
         }
