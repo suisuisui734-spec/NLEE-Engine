@@ -236,6 +236,21 @@ public final class NleeRuntimePackageDialog extends DialogFragment {
         appendDependencyLines(report, result.unsafe);
         report.append("\\n\\nStatic package analysis only; Android linker namespaces, symbol versions, SELinux, and actual launch are not verified.")
                 .append("\\nNo binary was executed and no Winlator container was changed.");
+        report.append("\\n\\nGNU symbol-version requirements:");
+        try {
+            NleeElfSymbolVersions versions = NleeElfSymbolVersions.inspect(layout.executable);
+            if (versions.requirements.isEmpty()) {
+                report.append("\\n  (no GNU version requirements found)");
+            } else {
+                for (String requirement : versions.requirements) {
+                    report.append("\\n  - ").append(requirement);
+                }
+            }
+        } catch (Exception error) {
+            report.append("\\n  (unavailable: ELF version metadata is malformed or unsupported)");
+        }
+        report.append("\\n\\nGLIBC/GLIBCXX/CXXABI labels are requirements, not proof of compatibility. Bionic is not a drop-in glibc replacement.");
+        report.append("\\nNo binary was executed and no Winlator container was changed.");
         statusView.setText(report.toString());
     }
 
