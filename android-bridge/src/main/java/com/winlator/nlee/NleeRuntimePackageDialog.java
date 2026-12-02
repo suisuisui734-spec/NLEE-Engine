@@ -240,7 +240,7 @@ public final class NleeRuntimePackageDialog extends DialogFragment {
         try {
             NleeElfSymbolVersions versions = NleeElfSymbolVersions.inspect(layout.executable);
             if (versions.requirements.isEmpty()) {
-                report.append("\\n  (no GNU version requirements found)");
+                report.append("\\n  (no section-based requirements found; section headers may be stripped)");
             } else {
                 for (String requirement : versions.requirements) {
                     report.append("\\n  - ").append(requirement);
@@ -249,7 +249,7 @@ public final class NleeRuntimePackageDialog extends DialogFragment {
         } catch (Exception error) {
             report.append("\\n  (unavailable: ELF version metadata is malformed or unsupported)");
         }
-        report.append("\\n\\nGLIBC/GLIBCXX/CXXABI labels are requirements, not proof of compatibility. Bionic is not a drop-in glibc replacement.");
+        report.append("\\n\\nSection-based metadata only; stripped section headers or dynamic-tag-only metadata may not be reported. GLIBC/GLIBCXX/CXXABI labels are requirements, not proof of compatibility. Bionic is not a drop-in glibc replacement.");
         report.append("\\nNo binary was executed and no Winlator container was changed.");
         statusView.setText(report.toString());
     }
