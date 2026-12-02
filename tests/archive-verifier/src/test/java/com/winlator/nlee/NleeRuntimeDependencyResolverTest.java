@@ -50,9 +50,9 @@ public class NleeRuntimeDependencyResolverTest {
             writeDynamic(out,1,1);
             writeDynamic(out,5,512);
             writeDynamic(out,10,256);
-            if (runpath != null) writeDynamic(out,29,needed.length()+1);
+            if (runpath != null) writeDynamic(out,29,needed.length()+2);
             writeDynamic(out,0,0);
-            byte[] strings=(needed+"\0"+(runpath == null ? "" : runpath)+"\0").getBytes("US-ASCII");
+            byte[] strings=("\0"+needed+"\0"+(runpath == null ? "" : runpath)+"\0").getBytes("US-ASCII");
             out.seek(512); out.write(strings);
         }
         assertTrue(file.setReadable(true,false));
