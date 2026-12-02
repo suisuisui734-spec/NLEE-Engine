@@ -60,6 +60,12 @@ public class NleeRuntimeDependencyResolverTest {
         return file;
     }
 
+    private static String describe(NleeRuntimeDependencyResolver.Result r) {
+        return "resolved=" + r.resolved + ", missing=" + r.missing
+                + ", incompatible=" + r.incompatible + ", unsafe=" + r.unsafe
+                + ", interpreter=" + r.interpreterStatus;
+    }
+
     private static void writeDynamic(RandomAccessFile out,long tag,long value)throws Exception{
         byte[] e=new byte[16]; put64(e,0,tag); put64(e,8,value); out.write(e);
     }
@@ -73,7 +79,7 @@ public class NleeRuntimeDependencyResolverTest {
         elf(new File(root,"usr/lib/libcpu.so"),3,183);
         NleeRuntimeDependencyResolver.Result result =
                 NleeRuntimeDependencyResolver.inspect(root,binary,Collections.<File>emptyList());
-        assertTrue(result.ready);
+        assertTrue(describe(result), result.ready);
         assertEquals(1,result.resolved.size());
         assertTrue(result.resolved.get(0).contains("usr/lib/libcpu.so"));
     }
@@ -83,7 +89,7 @@ public class NleeRuntimeDependencyResolverTest {
         File binary=dynamicBox64(new File(root,"usr/local/bin/box64"),"libnot-in-package.so",null);
         NleeRuntimeDependencyResolver.Result result =
                 NleeRuntimeDependencyResolver.inspect(root,binary,Collections.<File>emptyList());
-        assertFalse(result.ready);
+        assertFalse(describe(result), result.ready);
         assertTrue(result.missing.contains("libnot-in-package.so"));
     }
 
