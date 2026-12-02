@@ -96,6 +96,10 @@ public final class NleeRuntimeInstaller {
 
             ensureDirectory(staging);
             extractVerified(snapshot, staging);
+            if ("box64".equals(componentId)) {
+                NleeBox64RuntimeLayout.Result layout = NleeBox64RuntimeLayout.inspect(staging);
+                if (!layout.valid) throw new IOException("Invalid Box64 package: " + layout.reason);
+            }
             writeSynced(pointerTemp, version + "\n");
 
             // Keep the old active pointer intact until the new version directory
