@@ -85,6 +85,11 @@ public final class NleeRuntimePackageDialog extends DialogFragment {
         content.addView(preflightButton);
         preflightButton.setOnClickListener(v -> inspectBox64Execution());
 
+        Button dependencyButton = new Button(context);
+        dependencyButton.setText("Resolve Box64 runtime dependencies");
+        content.addView(dependencyButton);
+        dependencyButton.setOnClickListener(v -> inspectBox64Dependencies());
+
         statusView = new TextView(context);
         statusView.setText("SHA-256 verifies file integrity, not publisher identity. Use checksums from a trusted official release. Installed packages remain in private NLEE storage and are not yet connected to Winlator containers.");
         statusView.setTextIsSelectable(true);
@@ -193,6 +198,53 @@ public final class NleeRuntimePackageDialog extends DialogFragment {
                 "\nDT_NEEDED: " + neededLibraries +
                 "\nDependencies are listed, not resolved against Android linker namespaces." +
                 "\nNo runtime was executed or connected to a container. SELinux and real launch remain unverified.");
+    }
+
+
+    private void inspectBox64Dependencies() {
+        if (!"box64".equals(componentSpinner.getSelectedItem().toString())) {
+            statusView.setText("Select the box64 component first.");
+            return;
+        }
+        Object selected = versionsSpinner.getSelectedItem();
+        if (selected == null || "(none installed)".contentEquals(selected.toString())) {
+            statusView.setText("No installed Box64 package is selected.");
+            return;
+        }
+        String version = selected.toString();
+        File versionRoot = new File(new File(new File(requireContext().getFilesDir(),
+                "nlee-runtimes"), "box64"), version);
+        NleeBox64RuntimeLayout.Result layout = NleeBox64RuntimeLayout.inspect(versionRoot);
+        if (!layout.valid) {
+            statusView.setText("BLOCKED: Box64 package layout is invalid. " + layout.reason);
+            return;
+        }
+        NleeRuntimeDependencyResolver.Result result =
+                NleeRuntimeDependencyResolver.inspect(versionRoot, layout.executable,
+                        java.util.Collections.<File>emptyList());
+        StringBuilder report = new StringBuilder();
+        report.append("Static dependency report for Box64 ").append(version)
+                .append("\\nInterpreter: ").append(result.interpreterStatus)
+                .append("\\nReady for static review: ").append(result.ready)
+                .append("\\n\\nResolved (").append(result.resolved.size()).append("):");
+        appendDependencyLines(report, result.resolved);
+        report.append("\\n\\nMissing (").append(result.missing.size()).append("):");
+        appendDependencyLines(report, result.missing);
+        report.append("\\n\\nIncompatible (").append(result.incompatible.size()).append("):");
+        appendDependencyLines(report, result.incompatible);
+        report.append("\\n\\nUnsafe (").append(result.unsafe.size()).append("):");
+        appendDependencyLines(report, result.unsafe);
+        report.append("\\n\\nStatic package analysis only; Android linker namespaces, symbol versions, SELinux, and actual launch are not verified.")
+                .append("\\nNo binary was executed and no Winlator container was changed.");
+        statusView.setText(report.toString());
+    }
+
+    private void appendDependencyLines(StringBuilder report, List<String> values) {
+        if (values.isEmpty()) {
+            report.append("\\n  (none)");
+            return;
+        }
+        for (String value : values) report.append("\\n  - ").append(value);
     }
 
     private void activateSelectedVersion() {
