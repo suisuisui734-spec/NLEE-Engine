@@ -170,10 +170,28 @@ public final class NleeRuntimePackageDialog extends DialogFragment {
         NleeRuntimeExecutionPreflight.Result result =
                 NleeRuntimeExecutionPreflight.inspect(requireContext().getFilesDir(),
                         versionRoot, layout.executable, mountInfo.toString());
+        String neededLibraries = "unavailable";
+        try {
+            NleeElfDynamicInfo elfInfo = NleeElfDynamicInfo.inspect(layout.executable);
+            if (elfInfo.neededLibraries.isEmpty()) {
+                neededLibraries = "(none declared)";
+            } else {
+                StringBuilder names = new StringBuilder();
+                for (String name : elfInfo.neededLibraries) {
+                    if (names.length() > 0) names.append(", ");
+                    names.append(name);
+                }
+                neededLibraries = names.toString();
+            }
+        } catch (Exception ignored) {
+            neededLibraries = "ELF dynamic metadata could not be read";
+        }
         statusView.setText("Execution prerequisite: " + result.status +
                 "\n" + result.reason +
                 "\nMount: " + (result.mountPoint.isEmpty() ? "unknown" : result.mountPoint) +
                 "\nELF interpreter: " + (result.interpreter.isEmpty() ? "unknown" : result.interpreter) +
+                "\nDT_NEEDED: " + neededLibraries +
+                "\nDependencies are listed, not resolved against Android linker namespaces." +
                 "\nNo runtime was executed or connected to a container. SELinux and real launch remain unverified.");
     }
 
