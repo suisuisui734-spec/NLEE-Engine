@@ -155,12 +155,12 @@ public class NleeRuntimeDependencyResolverTest {
         File root=root();
         File loader=new File(root,"lib/ld-linux-aarch64.so.1");
         File binary=dynamicBox64WithInterpreter(new File(root,"usr/local/bin/box64"),
-                loader.getAbsolutePath());
+                "/lib/ld-linux-aarch64.so.1");
         elf(loader,3,183);
         NleeRuntimeDependencyResolver.Result result =
                 NleeRuntimeDependencyResolver.inspect(root,binary,Collections.<File>emptyList());
         assertTrue(describe(result),result.ready);
-        assertEquals("found:" + loader.getAbsolutePath(),result.interpreterStatus);
+        assertEquals("found:/lib/ld-linux-aarch64.so.1",result.interpreterStatus);
     }
 
     @Test public void rejectsUnapprovedExternalElfInterpreter() throws Exception {
